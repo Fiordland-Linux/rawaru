@@ -280,3 +280,66 @@ def test_probe_excludes_operating_system_on_another_drive(monkeypatch):
     monkeypatch.setattr(disks, "blkid", lambda _: {})
     monkeypatch.setattr(disks, "os_names", lambda: {"/dev/b1": "Windows 11"})
     assert disks.probe("/dev/a", True)["system"] == ""
+
+
+KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHk9zQ2mX4tH0b6yq9w1Yb6s7mJ2nq0bq1hX8m9fP3kA kiri@kea"
+SERVER = {"disk": "/dev/vda", "username": "kiri", "password": "s3cret", "profile": "server"}
+
+
+def test_server_config_defaults_to_lts_and_password_ssh():
+    cfg = engine.checks.validate_config(dict(SERVER))
+    assert cfg["kernel"] == "lts" and cfg["desktop"] == "" and cfg["ssh_password"] is True
+    assert cfg["autologin"] is False and cfg["greeter"] == ""
+
+
+def test_server_config_with_keys_turns_off_password_ssh():
+    cfg = engine.checks.validate_config(dict(SERVER, ssh_keys=[KEY], kernel="fiord"))
+    assert cfg["ssh_keys"] == [KEY] and cfg["ssh_password"] is False
+    assert engine.checks.validate_config(dict(SERVER, ssh_keys=[KEY], ssh_password=True))["ssh_password"] is True
+
+
+@pytest.mark.parametrize("bad", [["ssh-ed25519 AAAA\nroot"], ["not a key"], "ssh-ed25519 AAAA", [KEY + "\nssh-rsa x"]])
+def test_server_config_rejects_bad_keys(bad):
+    with pytest.raises(ValueError):
+        engine.checks.validate_config(dict(SERVER, ssh_keys=bad))
+
+
+def test_server_rejects_desktop_kernels():
+    with pytest.raises(ValueError):
+        engine.checks.validate_config(dict(SERVER, kernel="cachyos"))
+
+
+def test_server_packages(monkeypatch):
+    monkeypatch.setitem(engine.PROFILE, "server", True)
+    cfg = engine.checks.validate_config(dict(SERVER))
+    pkgs = engine.build_packages(cfg, "amd", True, ["mesa"], ["qemu-guest-agent", "spice-vdagent"])
+    assert "linux-lts" in pkgs and "fiordland-server" in pkgs and "amd-ucode" in pkgs
+    for p in ("linux", "mesa", "spice-vdagent", "firefox", "fiordland-desktop", "fiordland-base", "flatpak", "pipewire"):
+        assert p not in pkgs
+    fiord = engine.build_packages(dict(cfg, kernel="fiord"), "", False, [], [])
+    assert "linux-fiord" in fiord and "linux-lts" in fiord
+
+
+def test_sshd_config():
+    assert "PasswordAuthentication no" in engine.sshd_config(False)
+    assert "PermitRootLogin no" in engine.sshd_config(True)
+    with pytest.raises(ValueError):
+        engine.authorized_keys(["ssh-rsa x\ncommand=evil"])
+
+
+def test_server_dashboard_is_default_on_and_lan_only(monkeypatch, calls):
+    monkeypatch.setitem(engine.PROFILE, "server", True)
+    cfg = engine.checks.validate_config(dict(SERVER))
+    assert cfg["dashboard"] is True
+    assert "cockpit" in engine.build_packages(cfg, "", True, [], [])
+    off = engine.checks.validate_config(dict(SERVER, dashboard=False))
+    assert "cockpit" not in engine.build_packages(off, "", True, [], [])
+    assert engine.checks.validate_config(dict(CFG))["dashboard"] is False
+    monkeypatch.setattr(engine, "SERVICES", [])
+    monkeypatch.setattr(engine, "write", lambda *a, **k: None)
+    monkeypatch.setattr(engine, "home", lambda *a, **k: None)
+    engine.server(cfg, "kiri")
+    ufw = [c for c, _ in calls if "ufw" in c]
+    assert any("9090" in c and "192.168.0.0/16" in c for c in ufw)
+    assert not any("9090" in c and "any" == c[c.index("from") + 1] for c in ufw if "from" in c)
+    assert "cockpit.socket" in engine.SERVICES

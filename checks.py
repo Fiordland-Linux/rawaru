@@ -13,6 +13,7 @@ DISK_RE = re.compile(r"/dev/(sd[a-z]{1,2}|vd[a-z]{1,2}|xvd[a-z]{1,2}|hd[a-z]{1,2
 KEYMAP_RE = re.compile(r"[a-z][a-z0-9_-]{0,15}")
 LOCALE_RE = re.compile(r"[a-zA-Z]{1,3}(_[A-Za-z0-9]{2,3})?(@[a-z]+)?\.UTF-8(@[a-z]+)?")
 TIMEZONE_RE = re.compile(r"UTC|[A-Z][A-Za-z_+-]{1,30}(/[A-Za-z0-9_+-]{1,30}){1,2}")
+SSH_KEY_RE = re.compile(r"(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+/]{16,16384}={0,3}( [ -~]{1,200})?")
 SERVER_RE = re.compile(r"https://[A-Za-z0-9.-]{1,253}(:\d{1,5})?(/[A-Za-z0-9._~$%/-]{0,512})?")
 
 RESERVED = {
@@ -23,7 +24,10 @@ RESERVED = {
 }
 
 MODES = ("erase", "alongside", "manual")
-KERNELS = ("cachyos", "arch", "fiord")
+KERNELS = ("cachyos", "arch", "fiord", "lts")
+SERVER_KERNELS = ("lts", "fiord")
+PROFILES = ("desktop", "server")
+MAX_SSH_KEYS = 32
 CHANNELS = ("stable", "rolling")
 GREETERS = ("", "crest")
 MAX_PASSWORD = 512
@@ -106,6 +110,12 @@ def server_error(url):
     return "" if isinstance(url, str) and SERVER_RE.fullmatch(url) and ".." not in url else "Bad mirror address"
 
 
+def ssh_key_error(key):
+    if not isinstance(key, str) or not SSH_KEY_RE.fullmatch(key.strip()):
+        return "That doesn't look like an SSH public key"
+    return ""
+
+
 def _text(cfg, key, default=""):
     v = cfg.get(key, default)
     if v is None:
@@ -143,17 +153,42 @@ def validate_config(cfg):
     _need(keymap_error(out["keymap"]))
     out["timezone"] = _text(cfg, "timezone", "UTC") or "UTC"
     _need(timezone_error(out["timezone"]))
-    out["desktop"] = _text(cfg, "desktop", "plasma") or "plasma"
-    if not any(d["id"] == out["desktop"] for d in desktops.DESKTOPS):
-        raise ConfigError("Unknown desktop")
-    shell = _text(cfg, "shell") or None
-    d, resolved = desktops.resolve(out["desktop"], shell)
-    if shell and shell not in d.get("shells", []):
-        raise ConfigError("That shell does not go with this desktop")
-    out["shell"] = resolved
-    out["kernel"] = _text(cfg, "kernel", "cachyos") or "cachyos"
-    if out["kernel"] not in KERNELS:
+    out["profile"] = _text(cfg, "profile", "desktop") or "desktop"
+    if out["profile"] not in PROFILES:
+        raise ConfigError("Unknown install type")
+    server = out["profile"] == "server"
+    if server:
+        out["desktop"] = ""
+        out["shell"] = None
+        d, resolved = {"id": ""}, None
+    else:
+        out["desktop"] = _text(cfg, "desktop", "plasma") or "plasma"
+        if not any(d["id"] == out["desktop"] for d in desktops.DESKTOPS):
+            raise ConfigError("Unknown desktop")
+        shell = _text(cfg, "shell") or None
+        d, resolved = desktops.resolve(out["desktop"], shell)
+        if shell and shell not in d.get("shells", []):
+            raise ConfigError("That shell does not go with this desktop")
+        out["shell"] = resolved
+    out["kernel"] = _text(cfg, "kernel", "lts" if server else "cachyos") or ("lts" if server else "cachyos")
+    if out["kernel"] not in (SERVER_KERNELS if server else KERNELS):
         raise ConfigError("Unknown kernel")
+    keys = cfg.get("ssh_keys", [])
+    if keys is None:
+        keys = []
+    if not isinstance(keys, list) or len(keys) > MAX_SSH_KEYS:
+        raise ConfigError("ssh_keys must be a list of public keys")
+    for k in keys:
+        _need(ssh_key_error(k))
+    out["ssh_keys"] = [k.strip() for k in keys]
+    pw = cfg.get("ssh_password", not out["ssh_keys"])
+    if not isinstance(pw, bool):
+        raise ConfigError("ssh_password must be true or false")
+    out["ssh_password"] = pw or not out["ssh_keys"]
+    dash = cfg.get("dashboard", server)
+    if not isinstance(dash, bool):
+        raise ConfigError("dashboard must be true or false")
+    out["dashboard"] = dash and server
     out["channel"] = _text(cfg, "channel")
     if out["channel"] and out["channel"] not in CHANNELS:
         raise ConfigError("Unknown update channel")
@@ -170,6 +205,8 @@ def validate_config(cfg):
         if not isinstance(v, bool):
             raise ConfigError(f"{key} must be true or false")
         out[key] = v
+    if server:
+        out["autologin"] = out["lowend"] = False
     out["root"] = out["esp"] = out["shrink"] = ""
     out["size"] = 0
     if out["mode"] == "manual":

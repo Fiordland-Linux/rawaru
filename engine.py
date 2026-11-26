@@ -34,13 +34,27 @@ SERVICES = [
     "fwupd-refresh.timer", "paccache.timer", "pkgfile-update.timer", "grub-btrfsd",
 ]
 
+SERVER_PACKAGES = [
+    "base", "linux-firmware", "btrfs-progs", "dosfstools", "networkmanager", "sudo", "fiordland-server",
+    "fiordland-keyring", "tawaki", "snapper", "snap-pac", "grub", "grub-btrfs", "inotify-tools", "openssh",
+    "ufw", "fail2ban", "zram-generator", "pacman-contrib", "avahi", "nss-mdns",
+]
+
+SERVER_SERVICES = [
+    "NetworkManager", "systemd-timesyncd", "fstrim.timer", "snapper-timeline.timer", "snapper-cleanup.timer",
+    "reflector.timer", "ufw", "sshd", "fail2ban", "avahi-daemon", "systemd-oomd", "paccache.timer", "grub-btrfsd",
+]
+
+DASHBOARD_PKGS = ["cockpit", "cockpit-storaged", "fiordland-dashboard"]
+LAN_RANGES = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
+
 SUBVOLS = [("@", ""), ("@home", "home"), ("@log", "var/log"), ("@pkg", "var/cache/pacman/pkg"), ("@snapshots", ".snapshots")]
 MOUNT_OPTS = "noatime,compress=zstd:1"
 FIORD_REPO = "[fiordland]\nSigLevel = Required\nServer = https://fiordlandlinux.org/repo/$arch\n\n"
 CACHY_REPO = "\n[cachyos]\nInclude = /etc/pacman.d/cachyos-mirrorlist\n"
 CACHY_PKGS = ["cachyos-keyring", "cachyos-mirrorlist"]
 GAMING = ["fiordland-gaming"]
-KERNEL_PKGS = {"cachyos": ["linux-cachyos"], "fiord": ["linux-fiord"], "arch": []}
+KERNEL_PKGS = {"cachyos": ["linux-cachyos"], "fiord": ["linux-fiord"], "arch": [], "lts": ["linux-lts"]}
 KERNEL = {"name": "cachyos", "repo": True}
 GREETER = {"name": ""}
 CREST_GREETER = ["crest-greeter"]
@@ -49,6 +63,7 @@ KERERU = "test -x /usr/bin/kereru && kereru --autostart"
 MODE = {"alongside": False}
 STABLE_SERVER = "https://fiordlandlinux.org/stable/$repo/os/$arch"
 CHANNEL = {"name": "rolling", "server": STABLE_SERVER}
+PROFILE = {"server": False}
 
 XFCE_LOOK = r"""#!/bin/sh
 sleep 2
@@ -179,7 +194,57 @@ def kernel_packages(kernel, gpu_pkgs):
     return pkgs, gpu
 
 
+def server_packages(cfg, vendor, uefi, guest_pkgs):
+    pkgs = list(SERVER_PACKAGES)
+    if vendor:
+        pkgs.append(f"{vendor}-ucode")
+    if uefi:
+        pkgs.append("efibootmgr")
+    pkgs += [p for p in guest_pkgs if p != "spice-vdagent"]
+    pkgs += KERNEL_PKGS[cfg["kernel"]]
+    if cfg["kernel"] != "lts":
+        pkgs.append("linux-lts")
+    if cfg.get("dashboard"):
+        pkgs += DASHBOARD_PKGS
+    seen = set()
+    return [p for p in pkgs if not (p in seen or seen.add(p))]
+
+
+def sshd_config(password):
+    return ("PermitRootLogin no\n"
+            f"PasswordAuthentication {'yes' if password else 'no'}\n"
+            "KbdInteractiveAuthentication no\n"
+            "PermitEmptyPasswords no\n"
+            "X11Forwarding no\n"
+            "MaxAuthTries 4\n"
+            "LoginGraceTime 30\n")
+
+
+def authorized_keys(keys):
+    for k in keys:
+        if checks.ssh_key_error(k):
+            raise ValueError("bad ssh key")
+    return "".join(k.strip() + "\n" for k in keys)
+
+
+def server(cfg, user):
+    log("server setup")
+    write("/etc/ssh/sshd_config.d/10-fiordland.conf", sshd_config(cfg["ssh_password"]))
+    if cfg["ssh_keys"]:
+        home(user, ".ssh/authorized_keys", authorized_keys(cfg["ssh_keys"]), 0o600)
+        chroot("chmod", "700", f"/home/{user}/.ssh")
+        chroot("chown", "-R", f"{user}:{user}", f"/home/{user}/.ssh")
+    chroot("ufw", "limit", "22/tcp", "comment", "ssh", check=False)
+    if cfg.get("dashboard"):
+        for net in LAN_RANGES:
+            chroot("ufw", "allow", "from", net, "to", "any", "port", "9090", "proto", "tcp",
+                   "comment", "dashboard", check=False)
+        SERVICES.append("cockpit.socket")
+
+
 def build_packages(cfg, vendor, uefi, gpu_pkgs, guest_pkgs):
+    if PROFILE["server"]:
+        return server_packages(cfg, vendor, uefi, guest_pkgs)
     pkgs = list(PACKAGES)
     pkgs += [p for p in desktops.packages(cfg["desktop"], cfg["shell"]) if p not in pkgs]
     if vendor:
@@ -634,9 +699,10 @@ def configure(cfg, root, uefi):
     write("/etc/locale.conf", f"LANG={locale}\n")
     keymap = cfg.get("keymap") or "us"
     write("/etc/vconsole.conf", f"KEYMAP={console_keymap(keymap)}\n")
-    write("/etc/X11/xorg.conf.d/00-keyboard.conf",
-          'Section "InputClass"\n  Identifier "system-keyboard"\n  MatchIsKeyboard "on"\n'
-          f'  Option "XkbLayout" "{keymap}"\nEndSection\n')
+    if not PROFILE["server"]:
+        write("/etc/X11/xorg.conf.d/00-keyboard.conf",
+              'Section "InputClass"\n  Identifier "system-keyboard"\n  MatchIsKeyboard "on"\n'
+              f'  Option "XkbLayout" "{keymap}"\nEndSection\n')
     host = cfg.get("hostname") or "fiordland"
     write("/etc/hostname", host + "\n")
     write("/etc/hosts", f"127.0.0.1 localhost\n::1 localhost\n127.0.1.1 {host}.localdomain {host}\n")
@@ -654,8 +720,12 @@ def configure(cfg, root, uefi):
     chroot("passwd", "-l", "root")
     write("/etc/sudoers.d/10-wheel", "%wheel ALL=(ALL:ALL) ALL\n", 0o440)
 
-    status("Setting up your desktop", 0.88)
-    desktop(cfg, user, keymap)
+    if PROFILE["server"]:
+        status("Setting up SSH and the firewall", 0.88)
+        server(cfg, user)
+    else:
+        status("Setting up your desktop", 0.88)
+        desktop(cfg, user, keymap)
     write("/etc/systemd/zram-generator.conf", "[zram0]\nzram-size = min(ram / 2, 8192)\ncompression-algorithm = zstd\n")
     write("/etc/sysctl.d/99-fiordland.conf",
           "vm.swappiness = 180\nvm.watermark_boost_factor = 0\nvm.watermark_scale_factor = 125\nvm.page-cluster = 0\n")
@@ -663,9 +733,10 @@ def configure(cfg, root, uefi):
     services_config()
     for s in SERVICES:
         chroot("systemctl", "enable", s, check=False)
-    chroot("flatpak", "remote-add", "--if-not-exists", "flathub",
-           "https://dl.flathub.org/repo/flathub.flatpakrepo", check=False)
-    chroot("flatpak", "update", "--appstream", "--system", "--noninteractive", check=False)
+    if not PROFILE["server"]:
+        chroot("flatpak", "remote-add", "--if-not-exists", "flathub",
+               "https://dl.flathub.org/repo/flathub.flatpakrepo", check=False)
+        chroot("flatpak", "update", "--appstream", "--system", "--noninteractive", check=False)
 
     status("Building the boot image", 0.92)
     kms = "" if GPU["nvidia"] else " kms"
@@ -690,6 +761,8 @@ def set_channel():
 
 def bootloader(cfg, root, uefi):
     status("Installing the bootloader", 0.96)
+    if PROFILE["server"]:
+        GPU["params"] = []
     uuid = "" if DRY else subprocess.run(["blkid", "-s", "UUID", "-o", "value", root],
                                          capture_output=True, text=True).stdout.strip()
     extra = "".join(f" {p}" for p in GPU["params"])
@@ -716,6 +789,17 @@ def bootloader(cfg, root, uefi):
             g += f'\nGRUB_TOP_LEVEL="/boot/vmlinuz-{top[0]}"\n'
         with open(f"{MNT}/etc/default/grub", "w") as f:
             f.write(g)
+    if PROFILE["server"]:
+        chroot("rm", "-f", "/etc/grub.d/11_fiordland_safe")
+    else:
+        safe_entry(uuid)
+    chroot("sed", "-i", "-e", 's/^#\\?GRUB_BTRFS_SUBMENUNAME=.*/GRUB_BTRFS_SUBMENUNAME="Fiordland snapshots"/',
+           "-e", 's/^#\\?GRUB_BTRFS_LIMIT=.*/GRUB_BTRFS_LIMIT="20"/',
+           "/etc/default/grub-btrfs/config")
+    chroot("grub-mkconfig", "-o", "/boot/grub/grub.cfg")
+
+
+def safe_entry(uuid):
     write("/etc/grub.d/11_fiordland_safe",
           '#!/bin/sh\nexec tail -n +3 "$0"\n'
           "menuentry 'Fiordland Linux (safe graphics)' --class fiordland --class gnu-linux {\n"
@@ -723,10 +807,6 @@ def bootloader(cfg, root, uefi):
           f"    linux /@/boot/vmlinuz-linux root=UUID={uuid} rootflags=subvol=@ rw nomodeset\n"
           "    initrd /@/boot/initramfs-linux.img\n"
           "}\n", 0o755)
-    chroot("sed", "-i", "-e", 's/^#\\?GRUB_BTRFS_SUBMENUNAME=.*/GRUB_BTRFS_SUBMENUNAME="Fiordland snapshots"/',
-           "-e", 's/^#\\?GRUB_BTRFS_LIMIT=.*/GRUB_BTRFS_LIMIT="20"/',
-           "/etc/default/grub-btrfs/config")
-    chroot("grub-mkconfig", "-o", "/boot/grub/grub.cfg")
 
 
 def home(user, path, text, mode=0o644):
@@ -949,11 +1029,16 @@ def main():
     try:
         root, uefi = partition(cfg)
         KERNEL["name"] = cfg["kernel"]
+        PROFILE["server"] = cfg["profile"] == "server"
+        if PROFILE["server"]:
+            KERNEL["repo"] = False
+            SERVICES[:] = SERVER_SERVICES
         GREETER["name"] = cfg["greeter"]
         CHANNEL["name"] = cfg["channel"] or default_channel()
         CHANNEL["server"] = cfg["stable_server"] or STABLE_SERVER
         log(f"channel {CHANNEL['name']}, kernel {KERNEL['name']}" + (", low-end defaults" if cfg["lowend"] else ""))
-        GPU.update(gpu_setup(gpus()))
+        if not PROFILE["server"]:
+            GPU.update(gpu_setup(gpus()))
         SERVICES.extend(GPU["services"])
         gpkgs, gsvcs = guest_tools()
         SERVICES.extend(gsvcs)
