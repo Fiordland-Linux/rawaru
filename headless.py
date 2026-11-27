@@ -235,6 +235,45 @@ def find_unattended():
         return {"__error__": str(e)}, "config"
 
 
+def reinstall_source():
+    try:
+        with open("/proc/cmdline") as f:
+            args = f.read().split()
+    except OSError:
+        return None
+    opts = dict(a.split("=", 1) for a in args if "=" in a)
+    if opts.get("fiordland.reinstall") != "1":
+        return None
+    dev, loop = opts.get("img_dev", ""), opts.get("img_loop", "")
+    if not re.fullmatch(r"UUID=[0-9a-fA-F-]{8,64}", dev) or not re.fullmatch(r"/[A-Za-z0-9@._/-]+\.iso", loop) \
+            or ".." in loop.split("/"):
+        return None
+    return dev[5:], loop
+
+
+def cancel_reinstall():
+    src = reinstall_source()
+    if not src:
+        raise ValueError("This isn't a reinstall from the dashboard")
+    uuid, loop = src
+    tmp = tempfile.mkdtemp(prefix="fiord-old-")
+    try:
+        if subprocess.run(["mount", "-o", "subvolid=5", f"UUID={uuid}", tmp], capture_output=True,
+                          timeout=30).returncode:
+            raise ValueError("Couldn't open the old system's disk")
+        try:
+            armed = os.path.join(tmp, os.path.dirname(loop).lstrip("/"), "armed")
+            if os.path.exists(armed):
+                os.remove(armed)
+        finally:
+            subprocess.run(["umount", tmp], capture_output=True, timeout=30)
+    finally:
+        try:
+            os.rmdir(tmp)
+        except OSError:
+            pass
+
+
 def summary(cfg):
     keys = len(cfg["ssh_keys"])
     return [

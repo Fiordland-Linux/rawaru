@@ -80,3 +80,17 @@ def test_host_header():
         assert web.host_ok(h)
     for h in ("evil.com", "evil.com:80", "", None, "fiordland-install.local.evil.com"):
         assert not web.host_ok(h)
+
+
+def test_reinstall_source(monkeypatch, tmp_path):
+    f = tmp_path / "cmdline"
+    monkeypatch.setattr("builtins.open", lambda p, *a, **k: (__import__("io").open(f, *a, **k) if p == "/proc/cmdline"
+                                                            else __import__("io").open(p, *a, **k)))
+    f.write_text("quiet img_dev=UUID=1b2c3d4e-aaaa-bbbb-cccc-111122223333 img_loop=/@/var/lib/fiordland/reinstall/fiordland-server.iso fiordland.reinstall=1\n")
+    assert headless.reinstall_source() == ("1b2c3d4e-aaaa-bbbb-cccc-111122223333", "/@/var/lib/fiordland/reinstall/fiordland-server.iso")
+    f.write_text("img_dev=UUID=1b2c3d4e img_loop=/x.iso\n")
+    assert headless.reinstall_source() is None
+    f.write_text("img_dev=/dev/sda1 img_loop=/x.iso fiordland.reinstall=1\n")
+    assert headless.reinstall_source() is None
+    f.write_text("img_dev=UUID=1b2c3d4e img_loop=/../$(x).iso fiordland.reinstall=1\n")
+    assert headless.reinstall_source() is None

@@ -58,6 +58,7 @@ def info():
         "online": headless.online(),
         "addresses": headless.addresses(),
         "install": JOB.snapshot(),
+        "reinstall": bool(headless.reinstall_source()),
     }
 
 
@@ -133,6 +134,12 @@ class Handler(BaseHTTPRequestHandler):
                 cfg = headless.server_config(data)
                 checks.check_target(cfg["disk"], cfg["disk_size"])
                 JOB.start(cfg)
+                return self.send(200, {"ok": True})
+            if self.path == "/api/cancel":
+                if JOB.snapshot()["running"] or JOB.snapshot()["done"]:
+                    raise ValueError("The install already started")
+                headless.cancel_reinstall()
+                threading.Timer(2, lambda: subprocess.run(["systemctl", "reboot"])).start()
                 return self.send(200, {"ok": True})
             if self.path == "/api/reboot":
                 s = JOB.snapshot()

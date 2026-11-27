@@ -70,6 +70,12 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding
     <p>A small, stable base with SSH, a firewall and btrfs snapshots. No monitor needed: everything happens here.</p>
   </header>
 
+  <div id="reinstall" class="card" hidden>
+    <h2>Reinstalling from the dashboard</h2>
+    <p class="hint" style="margin:0">Nothing has been erased yet. Changed your mind? Boot back into the old system.</p>
+    <div class="actions" style="margin-top:12px"><button id="cancelri" class="btn ghost sm" type="button">Cancel and boot the old system</button></div>
+  </div>
+
   <form id="form" autocomplete="off">
     <section class="card">
       <h2>Disk</h2>
@@ -272,6 +278,7 @@ $("#go").onclick = async () => {
 
 function show(id) {
   for (const s of ["form", "progress", "done", "failed"]) $("#" + s).hidden = s !== id;
+  $("#reinstall").hidden = id !== "form" || !(state && state.reinstall);
 }
 
 async function poll() {
@@ -296,6 +303,11 @@ async function poll() {
   setTimeout(poll, 1000);
 }
 
+$("#cancelri").onclick = async () => {
+  if (!confirm("Cancel the reinstall and restart into the old system?")) return;
+  $("#cancelri").disabled = true;
+  try { await api("/api/cancel", {}); $("#cancelri").textContent = "Restarting"; } catch (e) { $("#cancelri").disabled = false; alert(e.message); }
+};
 $("#retry").onclick = () => show("form");
 $("#reboot").onclick = async () => {
   $("#reboot").disabled = true;
@@ -313,6 +325,7 @@ async function load() {
   $("#kernels").replaceChildren(...state.kernels.map(([id, name, desc]) => option("kernel", id, name + (id === "lts" ? " (recommended)" : ""), desc, id === "lts")));
   $("#tz").replaceChildren(...state.timezones.map(z => el("option", {value: z, textContent: z.replaceAll("_", " "), selected: z === state.timezone})));
   $("#kb").replaceChildren(...state.keymaps.map(([id, name]) => el("option", {value: id, textContent: name})));
+  $("#reinstall").hidden = !state.reinstall;
   const s = state.install;
   if (s.running) { show("progress"); poll(); }
   else if (s.done) poll();
