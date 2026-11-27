@@ -46,7 +46,7 @@ SERVER_SERVICES = [
 ]
 
 DASHBOARD_PKGS = ["cockpit", "cockpit-storaged", "fiordland-dashboard"]
-LAN_RANGES = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
+LAN_RANGES = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fd00::/8", "fe80::/10"]
 
 SUBVOLS = [("@", ""), ("@home", "home"), ("@log", "var/log"), ("@pkg", "var/cache/pacman/pkg"), ("@snapshots", ".snapshots")]
 MOUNT_OPTS = "noatime,compress=zstd:1"
