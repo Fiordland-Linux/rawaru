@@ -77,11 +77,11 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding
   </div>
 
   <section id="locked" class="card" hidden>
-    <h2>Open on another device</h2>
+    <h2 id="lockhead">Open on another device</h2>
     <p class="hint" id="lockmsg" style="margin:0"></p>
     <form id="codeform" autocomplete="off">
-      <label for="code">Code from the server's screen</label>
-      <div class="inline"><input id="code" type="text" inputmode="numeric" placeholder="1234-5678" spellcheck="false"><button class="btn sm" type="submit">Continue</button></div>
+      <label for="code" id="codelabel">Code from the server's screen</label>
+      <div class="inline"><input id="code" type="text" placeholder="1234-5678" spellcheck="false" autocapitalize="characters"><button class="btn sm" type="submit">Continue</button></div>
       <p id="codeerr" class="err"></p>
     </form>
   </section>
@@ -192,14 +192,19 @@ async function api(path, body) {
   if (!r.ok) {
     const e = new Error(j.error || "Something went wrong");
     e.locked = !!j.locked;
-    if (e.locked && path !== "/api/claim") locked(e.message);
+    e.claim = !!j.claim;
+    e.first = !!j.first;
+    if (e.locked && path !== "/api/claim") locked(e.message, e.claim, e.first);
     throw e;
   }
   return j;
 }
 
-function locked(text) {
+function locked(text, claim, first) {
+  $("#lockhead").textContent = claim && first ? "Claim this installer" : "Open on another device";
   $("#lockmsg").textContent = text;
+  $("#codelabel").textContent = claim ? "Claim code from the dashboard, or the code on the server's screen" : "Code from the server's screen";
+  $("#code").placeholder = claim ? "ABCD-EFGH-JKLM" : "1234-5678";
   show("locked");
 }
 
@@ -347,7 +352,7 @@ $("#codeform").onsubmit = async e => {
 };
 
 async function load() {
-  try { await api("/api/claim", {}); } catch (e) { return e.locked ? locked(e.message) : setTimeout(load, 2000); }
+  try { await api("/api/claim", {}); } catch (e) { return e.locked ? locked(e.message, e.claim, e.first) : setTimeout(load, 2000); }
   try { state = await api("/api/info"); } catch (e) { return e.locked ? undefined : setTimeout(load, 2000); }
   const net = $("#net");
   net.classList.toggle("off", !state.online);

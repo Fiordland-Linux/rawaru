@@ -3,7 +3,6 @@ import hmac
 import ipaddress
 import json
 import os
-import re
 import secrets
 import socket
 import subprocess
@@ -55,9 +54,10 @@ def host_ok(host):
 
 
 class Auth:
-    def __init__(self, code=""):
+    def __init__(self, code="", claim=None):
         self.lock = threading.Lock()
-        self.code = re.sub(r"\D", "", code or "")
+        self.code = headless.norm_code(code)
+        self.claim_code = claim
         self.token = ""
         self.tries = 0
 
@@ -65,24 +65,41 @@ class Auth:
         with self.lock:
             return bool(self.token and token) and hmac.compare_digest(self.token.encode(), token.encode())
 
+    def matches(self, code):
+        code = code.encode()
+        hit = False
+        for want in (self.code, self.claim_code or ""):
+            if want and hmac.compare_digest(code, want.encode()):
+                hit = True
+        return hit
+
     def claim(self, token, code):
         with self.lock:
             if self.token and token and hmac.compare_digest(self.token.encode(), token.encode()):
                 return self.token
-            if self.token:
-                code = re.sub(r"\D", "", code if isinstance(code, str) else "")
+            if self.token or self.claim_code is not None:
+                code = headless.norm_code(code)
                 if not code:
-                    raise PermissionError("The installer is already open on another device. Use that one, or enter "
-                                          "the code shown on the server's screen. No screen? Restart the server "
-                                          "to start over.")
-                if self.tries >= MAX_TRIES or not self.code:
+                    raise PermissionError(self.why())
+                if self.tries >= MAX_TRIES:
                     raise PermissionError("Too many wrong codes. Restart the server to start over.")
-                if not hmac.compare_digest(code.encode(), self.code.encode()):
+                if not (self.code or self.claim_code):
+                    raise PermissionError("No code can unlock the installer. Restart the server to start over.")
+                if not self.matches(code):
                     self.tries += 1
                     raise PermissionError("That code isn't right")
             self.token = secrets.token_urlsafe(32)
-            self.tries = 0
             return self.token
+
+    def why(self):
+        if not self.token:
+            return ("This reinstall was started from the dashboard. Enter the claim code shown on its Reinstall card "
+                    "to continue.")
+        if self.claim_code is not None:
+            return ("The installer is already open on another device. Use that one, or enter the claim code from the "
+                    "dashboard or the code shown on the server's screen.")
+        return ("The installer is already open on another device. Use that one, or enter the code shown on the "
+                "server's screen. No screen? Restart the server to start over.")
 
 
 AUTH = Auth()
@@ -230,7 +247,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 token = AUTH.claim(self.session(), data.get("code", ""))
             except PermissionError as e:
-                return self.send(403, {"error": str(e), "locked": True})
+                return self.send(403, {"error": str(e), "locked": True, "claim": AUTH.claim_code is not None,
+                                       "first": not AUTH.token})
             return self.send(200, {"ok": True}, cookie=token)
         if self.path not in ("/api/keys", "/api/check", "/api/install", "/api/cancel", "/api/reboot"):
             return self.send(404, {"error": "Not found"})
@@ -324,7 +342,7 @@ def warm():
 def main():
     global AUTH
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 80
-    AUTH = Auth(headless.web_code())
+    AUTH = Auth(headless.web_code(), headless.reinstall_claim())
     threading.Thread(target=warm, daemon=True).start()
     Server(("::", port), Handler).serve_forever()
 

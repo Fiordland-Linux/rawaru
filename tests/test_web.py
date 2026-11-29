@@ -18,6 +18,7 @@ import web
 KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILmQJt3PgSnPV+ASY6vmuMNI7HeIVzKCuIcWpTuzs7lV me@pc"
 DISK = {"path": "/dev/vdz", "size": 64 * 1024 ** 3, "label": "Test disk 68.7 GB"}
 CODE = "4821-0937"
+CLAIM = "ABCDEFGHJKLM"
 
 
 def cfg(**kw):
@@ -190,6 +191,112 @@ def test_wrong_codes_are_capped(srv):
     code, j, _ = b.claim(CODE)
     assert code == 403 and "Too many" in j["error"]
     assert not b.cookie
+
+
+def cmdline(monkeypatch, tmp_path, text):
+    f = tmp_path / "cmdline"
+    f.write_text(text)
+    real = open
+    monkeypatch.setattr("builtins.open", lambda p, *a, **k: real(f, *a, **k) if p == "/proc/cmdline"
+                        else real(p, *a, **k))
+
+
+def test_reinstall_claim_from_cmdline(monkeypatch, tmp_path):
+    base = "img_dev=UUID=1b2c3d4e img_loop=/x.iso fiordland.reinstall=1"
+    cmdline(monkeypatch, tmp_path, base + "\n")
+    assert headless.reinstall_claim() is None
+    cmdline(monkeypatch, tmp_path, base + " fiordland.claim=abcd-efgh-jklm\n")
+    assert headless.reinstall_claim() == CLAIM
+    for bad in ("ABCD-EFGH-JKL1", "ABCD-EFGH-JKLO", "ABCD-EFGH", "", "ABCD-EFGH-JKLM-NPQR"):
+        cmdline(monkeypatch, tmp_path, f"{base} fiordland.claim={bad}\n")
+        assert headless.reinstall_claim() == "", bad
+
+
+def test_reinstall_needs_the_dashboard_code_for_the_first_claim(srv, monkeypatch):
+    monkeypatch.setattr(web, "AUTH", web.Auth(CODE, CLAIM))
+    a = Client(srv["port"])
+    code, j, _ = a.claim()
+    assert code == 403 and j["locked"] and j["claim"] and j["first"] and "dashboard" in j["error"]
+    assert not a.cookie
+    assert a.req("GET", "/api/info")[0] == 401
+    assert a.req("POST", "/api/install", cfg())[0] == 401
+    assert a.claim("ABCD-EFGH-JKLN")[0] == 403
+    assert not a.cookie
+    assert a.claim("abcd efgh-jklm")[0] == 200
+    assert a.req("GET", "/api/info")[0] == 200
+    b = Client(srv["port"])
+    code, j, _ = b.claim()
+    assert code == 403 and j["claim"] and not j["first"] and "another device" in j["error"]
+    assert b.claim(CLAIM)[0] == 200
+    assert a.req("GET", "/api/info")[0] == 401
+    assert a.claim(CODE)[0] == 200
+    assert b.req("GET", "/api/info")[0] == 401
+    assert web.JOB.started == []
+
+
+def test_reinstall_claim_shares_the_wrong_code_cap(srv, monkeypatch):
+    monkeypatch.setattr(web, "AUTH", web.Auth(CODE, CLAIM))
+    c = Client(srv["port"])
+    for _ in range(web.MAX_TRIES):
+        assert c.claim("ZZZZ-ZZZZ-ZZZZ")[0] == 403
+    for good in (CLAIM, CODE):
+        code, j, _ = c.claim(good)
+        assert code == 403 and "Too many" in j["error"]
+    assert not c.cookie
+
+
+def test_wrong_code_cap_survives_a_successful_claim(srv, monkeypatch):
+    monkeypatch.setattr(web, "AUTH", web.Auth(CODE, CLAIM))
+    a = Client(srv["port"])
+    for _ in range(web.MAX_TRIES - 1):
+        assert a.claim("ZZZZ-ZZZZ-ZZZZ")[0] == 403
+    assert a.claim(CLAIM)[0] == 200
+    b = Client(srv["port"])
+    assert b.claim("ZZZZ-ZZZZ-ZZZZ")[0] == 403
+    code, j, _ = b.claim(CODE)
+    assert code == 403 and "Too many" in j["error"]
+
+
+def test_malformed_reinstall_claim_fails_closed(srv, monkeypatch):
+    monkeypatch.setattr(web, "AUTH", web.Auth(CODE, ""))
+    c = Client(srv["port"])
+    assert c.claim()[0] == 403
+    assert c.claim("")[0] == 403
+    assert not c.cookie
+    assert c.claim(CODE)[0] == 200
+    monkeypatch.setattr(web, "AUTH", web.Auth("", ""))
+    c = Client(srv["port"])
+    code, j, _ = c.claim("ABCD-EFGH-JKLM")
+    assert code == 403 and not c.cookie
+
+
+def test_without_a_claim_arg_the_first_claim_stays_free(srv, monkeypatch):
+    monkeypatch.setattr(web, "AUTH", web.Auth(CODE, None))
+    c = Client(srv["port"])
+    assert c.claim()[0] == 200
+    code, j, _ = Client(srv["port"]).claim()
+    assert code == 403 and not j["claim"] and "server's screen" in j["error"]
+
+
+def test_main_wires_the_reinstall_claim(monkeypatch):
+    class Stop(Exception):
+        pass
+
+    class FakeServer:
+        def __init__(self, addr, handler):
+            pass
+
+        def serve_forever(self):
+            raise Stop()
+    monkeypatch.setattr(web, "AUTH", web.AUTH)
+    monkeypatch.setattr(web, "Server", FakeServer)
+    monkeypatch.setattr(web, "warm", lambda: None)
+    monkeypatch.setattr(headless, "web_code", lambda: CODE)
+    monkeypatch.setattr(headless, "reinstall_claim", lambda: CLAIM)
+    monkeypatch.setattr(web.sys, "argv", ["web.py", "8080"])
+    with pytest.raises(Stop):
+        web.main()
+    assert web.AUTH.claim_code == CLAIM and web.AUTH.code == "48210937"
 
 
 def test_claim_and_actions_need_the_csrf_header(srv):

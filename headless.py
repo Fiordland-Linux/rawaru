@@ -18,6 +18,7 @@ LOCK = "/run/fiordland-install.lock"
 CODE_FILE = "/run/fiordland-install.code"
 CONFIG_NAME = "fiordland-install.json"
 GITHUB_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
+CLAIM_RE = re.compile(r"[A-HJ-NP-Z2-9]{12}")
 MIN_DISK = 8 * 1024 ** 3
 
 KEYMAPS = [("us", "English (US)"), ("gb", "English (UK)"), ("de", "German"), ("fr", "French"), ("es", "Spanish"),
@@ -252,6 +253,23 @@ def reinstall_source():
             or ".." in loop.split("/"):
         return None
     return dev[5:], loop
+
+
+def norm_code(code):
+    return re.sub(r"[^A-Z0-9]", "", code.upper()) if isinstance(code, str) else ""
+
+
+def reinstall_claim():
+    try:
+        with open("/proc/cmdline") as f:
+            args = f.read().split()
+    except OSError:
+        return None
+    for a in args:
+        if a.startswith("fiordland.claim="):
+            code = norm_code(a.split("=", 1)[1])
+            return code if CLAIM_RE.fullmatch(code) else ""
+    return None
 
 
 def cancel_reinstall():
