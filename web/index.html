@@ -76,7 +76,17 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding
     <div class="actions" style="margin-top:12px"><button id="cancelri" class="btn ghost sm" type="button">Cancel and boot the old system</button></div>
   </div>
 
-  <form id="form" autocomplete="off">
+  <section id="locked" class="card" hidden>
+    <h2>Open on another device</h2>
+    <p class="hint" id="lockmsg" style="margin:0"></p>
+    <form id="codeform" autocomplete="off">
+      <label for="code">Code from the server's screen</label>
+      <div class="inline"><input id="code" type="text" inputmode="numeric" placeholder="1234-5678" spellcheck="false"><button class="btn sm" type="submit">Continue</button></div>
+      <p id="codeerr" class="err"></p>
+    </form>
+  </section>
+
+  <form id="form" autocomplete="off" hidden>
     <section class="card">
       <h2>Disk</h2>
       <p class="hint">Fiordland takes the whole disk. Everything on it is erased.</p>
@@ -179,8 +189,18 @@ async function api(path, body) {
   const opt = body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json", "X-Fiordland": "1"}, body: JSON.stringify(body)};
   const r = await fetch(path, opt);
   const j = await r.json().catch(() => ({error: "The installer didn't answer"}));
-  if (!r.ok) throw new Error(j.error || "Something went wrong");
+  if (!r.ok) {
+    const e = new Error(j.error || "Something went wrong");
+    e.locked = !!j.locked;
+    if (e.locked && path !== "/api/claim") locked(e.message);
+    throw e;
+  }
   return j;
+}
+
+function locked(text) {
+  $("#lockmsg").textContent = text;
+  show("locked");
 }
 
 function el(tag, props, ...kids) {
@@ -277,13 +297,13 @@ $("#go").onclick = async () => {
 };
 
 function show(id) {
-  for (const s of ["form", "progress", "done", "failed"]) $("#" + s).hidden = s !== id;
+  for (const s of ["locked", "form", "progress", "done", "failed"]) $("#" + s).hidden = s !== id;
   $("#reinstall").hidden = id !== "form" || !(state && state.reinstall);
 }
 
 async function poll() {
   let s;
-  try { s = await api("/api/progress"); } catch { return setTimeout(poll, 2000); }
+  try { s = await api("/api/progress"); } catch (e) { return e.locked ? undefined : setTimeout(poll, 2000); }
   $("#pstatus").textContent = s.status || "Working";
   const pct = Math.round((s.progress || 0) * 100);
   $("#pbar").style.width = pct + "%";
@@ -314,8 +334,21 @@ $("#reboot").onclick = async () => {
   try { await api("/api/reboot", {}); $("#reboot").textContent = "Rebooting"; } catch (e) { $("#reboot").disabled = false; alert(e.message); }
 };
 
+$("#codeform").onsubmit = async e => {
+  e.preventDefault();
+  $("#codeerr").textContent = "";
+  try {
+    await api("/api/claim", {code: $("#code").value});
+    $("#code").value = "";
+    load();
+  } catch (err) {
+    $("#codeerr").textContent = err.message;
+  }
+};
+
 async function load() {
-  try { state = await api("/api/info"); } catch { return setTimeout(load, 2000); }
+  try { await api("/api/claim", {}); } catch (e) { return e.locked ? locked(e.message) : setTimeout(load, 2000); }
+  try { state = await api("/api/info"); } catch (e) { return e.locked ? undefined : setTimeout(load, 2000); }
   const net = $("#net");
   net.classList.toggle("off", !state.online);
   net.querySelector("span").textContent = state.online ? "Online, ready to install" : "No internet. Plug in ethernet, then reload";
@@ -325,10 +358,10 @@ async function load() {
   $("#kernels").replaceChildren(...state.kernels.map(([id, name, desc]) => option("kernel", id, name + (id === "lts" ? " (recommended)" : ""), desc, id === "lts")));
   $("#tz").replaceChildren(...state.timezones.map(z => el("option", {value: z, textContent: z.replaceAll("_", " "), selected: z === state.timezone})));
   $("#kb").replaceChildren(...state.keymaps.map(([id, name]) => el("option", {value: id, textContent: name})));
-  $("#reinstall").hidden = !state.reinstall;
   const s = state.install;
   if (s.running) { show("progress"); poll(); }
   else if (s.done) poll();
+  else show("form");
 }
 load();
 </script>
