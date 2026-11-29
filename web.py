@@ -16,6 +16,8 @@ PAGE = os.path.join(HERE, "web", "index.html")
 MAX_BODY = 256 * 1024
 JOB = headless.Install()
 CACHE = {}
+LAN = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8",
+                                         "169.254.0.0/16", "::1/128", "fe80::/10", "fc00::/7")]
 
 
 def allowed(ip):
@@ -25,7 +27,7 @@ def allowed(ip):
         return False
     if a.version == 6 and a.ipv4_mapped:
         a = a.ipv4_mapped
-    return a.is_private or a.is_loopback or a.is_link_local
+    return any(a.version == n.version and a in n for n in LAN)
 
 
 def host_ok(host):
