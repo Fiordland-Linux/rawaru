@@ -93,12 +93,12 @@ C.ApplicationWindow {
         : mode === "manual"
         ? "Erase everything on " + (rootPart ? rootPart.replace("/dev/", "") : "the chosen partition")
         : opt && opt.kind === "shrink"
-            ? "I have a backup of my important files"
+            ? "I have a backup of " + opt.label + " on " + opt.part
             : "Use the free space on " + (diskInfo ? diskInfo.model : "this disk")
     readonly property string diskSummary: !diskInfo ? ""
         : mode === "erase" ? "Erase " + diskInfo.model + " (" + diskInfo.sizeText + ")"
         : mode === "manual" ? "Format " + rootPart.replace("/dev/", "") + " on " + diskInfo.model
-        : opt ? gb(fiordSize) + " next to " + (opt.kind === "shrink" ? (probe.system || opt.label) : "your files") + " on " + diskInfo.model
+        : opt ? gb(fiordSize) + " next to " + (opt.kind === "shrink" ? opt.label + " (" + opt.part + ")" : "your files") + " on " + diskInfo.model
         : diskInfo.model
 
     function desktopInfo(id) {
@@ -550,7 +550,11 @@ C.ApplicationWindow {
             ? "Everything on " + (win.diskInfo ? win.diskInfo.model + " (" + win.diskInfo.sizeText + ")" : "the disk") + " will be deleted. This cannot be undone."
             : win.mode === "manual"
             ? win.rootPart.replace("/dev/", "") + " will be formatted and everything on it deleted. This cannot be undone."
-            : "Fiordland will be installed next to what is already on the disk. Keep the computer plugged in until it finishes."
+            : win.opt && win.opt.kind === "shrink"
+            ? win.opt.label + " (" + win.opt.part + ") on " + (win.diskInfo ? win.diskInfo.model : "the disk") + " will be shrunk to "
+                + win.gb(win.opt.partSize - win.fiordSize) + " to make room for Fiordland. Keep the computer plugged in until it finishes."
+            : "Fiordland will be installed in the free space on " + (win.diskInfo ? win.diskInfo.model : "the disk")
+                + ". Nothing else is touched. Keep the computer plugged in until it finishes."
         actions: [
             PillButton { variant: "text"; text: "Cancel"; onClicked: confirm.close() },
             PillButton {

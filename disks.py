@@ -14,6 +14,10 @@ WINRE_TYPE = "DE94BBA4-06D1-4D40-A16A-BFD50179D6AC"
 BIOS_BOOT = "21686148-6449-6E6F-744E-656564454649"
 MBR_ESP = "EF"
 MIN_MANUAL = 16 * 1000**3
+BITLOCKER = ("Shrink it in Windows Disk Management and come back to use the free space, or turn off BitLocker "
+             "(called Device encryption on some PCs) in Windows and wait until decryption finishes.")
+BITLOCKER_KEY = ("Windows on this disk uses BitLocker. Suspend BitLocker or have the recovery key ready, "
+                 "because Windows may ask for it after Fiordland is installed.")
 
 
 def sh(cmd, inp=None, timeout=60):
@@ -65,7 +69,7 @@ def ntfs_min(part):
     if re.search(r"unclean|dirty|chkdsk|inconsistent", text, re.I):
         return 0, "This Windows partition needs a disk check. Boot Windows, run chkdsk /f, then shut down fully."
     if re.search(r"bitlocker", text, re.I):
-        return 0, "This partition is encrypted with BitLocker. Turn off BitLocker or Device Encryption in Windows first."
+        return 0, "This partition is encrypted with BitLocker. " + BITLOCKER
     return 0, (text.strip().splitlines() or ["ntfsresize could not read this partition."])[-1]
 
 
@@ -78,7 +82,7 @@ def os_names():
     for line in out.splitlines():
         bits = line.split(":")
         if len(bits) >= 3:
-            names[bits[0].split("@")[0]] = bits[1] or bits[2]
+            names[os.path.realpath(bits[0].split("@")[0])] = bits[1] or bits[2]
     return names
 
 
@@ -140,8 +144,9 @@ def probe(disk, uefi=None):
         info = blkid(p["node"])
         fs = info.get("TYPE", "")
         if fs == "BitLocker":
-            res["notes"].append(f"{p['node']} is encrypted with BitLocker. Turn off BitLocker or Device Encryption "
-                                "in Windows to shrink it.")
+            res["notes"].append(f"{p['node']} is encrypted with BitLocker, so it can't be shrunk here. {BITLOCKER}")
+            if BITLOCKER_KEY not in res["notes"]:
+                res["notes"].append(BITLOCKER_KEY)
             continue
         if fs != "ntfs" or ptype != BASIC_DATA or size < MIN_FIORD + WIN_MARGIN:
             continue
@@ -154,7 +159,7 @@ def probe(disk, uefi=None):
         if room < MIN_FIORD:
             res["notes"].append(f"{p['node']} is too full to make room for Fiordland.")
             continue
-        label = info.get("LABEL") or "Windows"
+        label = info.get("LABEL") or names.get(p["node"]) or ("Windows" if res["system"] == "Windows" else "NTFS partition")
         res["options"].append({"kind": "shrink", "part": p["node"], "label": label, "max": room, "min": MIN_FIORD,
                                "partSize": size})
     res["options"].sort(key=lambda o: (o["kind"] != "shrink", -o["max"]))

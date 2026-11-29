@@ -282,6 +282,56 @@ def test_probe_excludes_operating_system_on_another_drive(monkeypatch):
     assert disks.probe("/dev/a", True)["system"] == ""
 
 
+
+def test_windows_on_disk_b_is_not_reported_on_disk_a(two_disks):
+    disks, ran, _ = two_disks
+    a = disks.probe("/dev/sda", True)
+    assert a["system"] == ""
+    shrink = [o for o in a["options"] if o["kind"] == "shrink"]
+    assert [(o["part"], o["label"]) for o in shrink] == [("/dev/sda2", "NTFS partition")]
+    assert all("windows" not in o["label"].lower() for o in a["options"])
+    b = disks.probe("/dev/sdb", True)
+    assert b["system"] == "Windows"
+    assert [(o["part"], o["label"]) for o in b["options"] if o["kind"] == "shrink"] == [("/dev/sdb3", "Windows")]
+    assert all(c[0] in ("sfdisk", "blkid", "os-prober", "ntfsresize") for c in ran)
+    assert all("--info" in c for c in ran if c[0] == "ntfsresize")
+
+
+def test_shrink_label_prefers_the_partition_label(two_disks, monkeypatch):
+    disks, _, blkid = two_disks
+    monkeypatch.setitem(blkid, "/dev/sda2", {"TYPE": "ntfs", "LABEL": "Games"})
+    opts = disks.probe("/dev/sda", True)["options"]
+    assert [o["label"] for o in opts if o["kind"] == "shrink"] == ["Games"]
+
+
+def test_bitlocker_blocks_shrink_and_gives_correct_advice(two_disks, monkeypatch):
+    disks, ran, blkid = two_disks
+    monkeypatch.setitem(blkid, "/dev/sdb3", {"TYPE": "BitLocker"})
+    res = disks.probe("/dev/sdb", True)
+    assert not [o for o in res["options"] if o["kind"] == "shrink"]
+    assert not any(c[0] == "ntfsresize" for c in ran)
+    text = " ".join(res["notes"])
+    assert "/dev/sdb3 is encrypted with BitLocker" in text
+    assert "Disk Management" in text and "turn off BitLocker" in text and "Device encryption" in text
+    assert "decryption finishes" in text
+    assert "recovery key" in text
+    assert not any("suspend" in n.lower() and "shrink" in n.lower() for n in res["notes"])
+
+
+def test_ntfsresize_bitlocker_message_does_not_suggest_suspending(monkeypatch):
+    disks = engine.disks
+    monkeypatch.setattr(disks, "sh", lambda cmd, **kw: (1, "", "ERROR: BitLocker encrypted volume\n"))
+    low, why = disks.ntfs_min("/dev/x1")
+    assert low == 0 and "turn off BitLocker" in why and "suspend" not in why.lower()
+
+
+def test_alongside_refuses_bitlocker_partition_even_if_requested(two_disks, monkeypatch, calls):
+    disks, _, blkid = two_disks
+    monkeypatch.setitem(blkid, "/dev/sdb3", {"TYPE": "BitLocker"})
+    with pytest.raises(RuntimeError):
+        engine.alongside({"disk": "/dev/sdb", "shrink": "/dev/sdb3", "size": 40 * 1000**3})
+    assert not any(c[0] in ("ntfsresize", "sfdisk") for c, _ in calls)
+
 KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHk9zQ2mX4tH0b6yq9w1Yb6s7mJ2nq0bq1hX8m9fP3kA kiri@kea"
 SERVER = {"disk": "/dev/vda", "username": "kiri", "password": "s3cret", "profile": "server"}
 
