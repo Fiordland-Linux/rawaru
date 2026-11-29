@@ -373,15 +373,17 @@ def disk_nodes(disk):
 
 
 def stop_agents():
-    run(["gpgconf", "--homedir", f"{MNT}/etc/pacman.d/gnupg", "--kill", "all"], check=False)
+    home = f"{MNT}/etc/pacman.d/gnupg"
+    if os.path.isdir(home) and not os.path.islink(home):
+        run(["gpgconf", "--homedir", home, "--kill", "all"], check=False)
 
 
 def release_mnt():
-    stop_agents()
     if not mounted(MNT):
         return
+    stop_agents()
     run(["sync"], check=False)
-    run(["fuser", "-km", MNT], check=False)
+    run(["fuser", "-kmM", MNT], check=False)
     run(["umount", "-R", MNT], check=False)
     if mounted(MNT):
         time.sleep(1)

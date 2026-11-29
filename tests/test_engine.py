@@ -343,3 +343,40 @@ def test_server_dashboard_is_default_on_and_lan_only(monkeypatch, calls):
     assert any("9090" in c and "192.168.0.0/16" in c for c in ufw)
     assert not any("9090" in c and "any" == c[c.index("from") + 1] for c in ufw if "from" in c)
     assert "cockpit.socket" in engine.SERVICES
+
+
+def test_release_mnt_leaves_agents_alone_without_a_target(monkeypatch, calls):
+    monkeypatch.setattr(engine, "mounted", lambda p: False)
+    engine.release_mnt()
+    assert calls == []
+
+
+def test_release_mnt_only_stops_the_target_keyring_agent(monkeypatch, calls, tmp_path):
+    (tmp_path / "etc/pacman.d/gnupg").mkdir(parents=True)
+    monkeypatch.setattr(engine, "MNT", str(tmp_path))
+    state = {"n": 0}
+
+    def mounted(p):
+        state["n"] += 1
+        return state["n"] == 1
+
+    monkeypatch.setattr(engine, "mounted", mounted)
+    engine.release_mnt()
+    cmds = [c for c, _ in calls]
+    assert ["gpgconf", "--homedir", f"{tmp_path}/etc/pacman.d/gnupg", "--kill", "all"] in cmds
+    assert ["fuser", "-kmM", str(tmp_path)] in cmds
+    assert not any(c[0] in ("pkill", "killall") for c in cmds)
+    assert all(c[0] != "gpgconf" or c[2].startswith(str(tmp_path)) for c in cmds)
+
+
+def test_release_mnt_skips_gpgconf_when_keyring_missing(monkeypatch, calls, tmp_path):
+    monkeypatch.setattr(engine, "MNT", str(tmp_path))
+    state = {"n": 0}
+
+    def mounted(p):
+        state["n"] += 1
+        return state["n"] == 1
+
+    monkeypatch.setattr(engine, "mounted", mounted)
+    engine.release_mnt()
+    assert not any(c[0] == "gpgconf" for c, _ in calls)
