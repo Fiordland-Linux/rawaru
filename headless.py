@@ -209,7 +209,8 @@ def scan_partitions():
             continue
         tmp = tempfile.mkdtemp(prefix="fiord-scan-")
         try:
-            if subprocess.run(["mount", "-o", "ro", p["path"], tmp], capture_output=True, timeout=20).returncode:
+            opts = "ro,nosuid,nodev,noexec" + (",noload" if p.get("fstype") == "ext4" else "")
+            if subprocess.run(["mount", "-o", opts, p["path"], tmp], capture_output=True, timeout=20).returncode:
                 continue
             try:
                 f = os.path.join(tmp, CONFIG_NAME)
@@ -274,6 +275,15 @@ def cancel_reinstall():
             pass
 
 
+def open_log():
+    try:
+        fd = os.open(LOG, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        os.fchmod(fd, 0o600)
+        return os.fdopen(fd, "a")
+    except OSError:
+        return open(os.devnull, "w")
+
+
 def summary(cfg):
     keys = len(cfg["ssh_keys"])
     return [
@@ -327,10 +337,7 @@ class Install:
     def run(self, cfg, on_event=None):
         text = json.dumps(cfg)
         cfg["password"] = ""
-        try:
-            log = open(LOG, "a")
-        except OSError:
-            log = open(os.devnull, "w")
+        log = open_log()
         try:
             p = subprocess.Popen([sys.executable, ENGINE, "-"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                  stderr=subprocess.STDOUT, text=True, bufsize=1)

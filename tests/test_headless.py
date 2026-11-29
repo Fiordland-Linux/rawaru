@@ -1,4 +1,6 @@
+import json
 import os
+import stat
 import sys
 
 import pytest
@@ -94,3 +96,43 @@ def test_reinstall_source(monkeypatch, tmp_path):
     assert headless.reinstall_source() is None
     f.write_text("img_dev=UUID=1b2c3d4e img_loop=/../$(x).iso fiordland.reinstall=1\n")
     assert headless.reinstall_source() is None
+
+
+def test_install_log_is_private_and_not_followed(monkeypatch, tmp_path):
+    log = tmp_path / "install.log"
+    monkeypatch.setattr(headless, "LOG", str(log))
+    log.write_text("old\n")
+    os.chmod(log, 0o644)
+    with headless.open_log() as f:
+        f.write("new\n")
+    assert stat.S_IMODE(os.stat(log).st_mode) == 0o600
+    assert log.read_text() == "old\nnew\n"
+    log.unlink()
+    victim = tmp_path / "victim"
+    victim.write_text("keep\n")
+    log.symlink_to(victim)
+    with headless.open_log() as f:
+        f.write("evil\n")
+    assert victim.read_text() == "keep\n"
+
+
+def test_scan_mounts_are_read_only_and_inert(monkeypatch, tmp_path):
+    lsblk = {"blockdevices": [{"path": "/dev/sdz", "fstype": None, "type": "disk", "children": [
+        {"path": "/dev/sdz1", "fstype": "vfat", "type": "part"},
+        {"path": "/dev/sdz2", "fstype": "ext4", "type": "part"},
+        {"path": "/dev/sdz3", "fstype": "ntfs", "type": "part"}]}]}
+    monkeypatch.setattr(headless, "sh", lambda cmd, timeout=30: json.dumps(lsblk))
+    monkeypatch.setattr(headless.tempfile, "mkdtemp", lambda prefix="": str(tmp_path / "m"))
+    (tmp_path / "m").mkdir()
+    ran = []
+
+    def fake_run(cmd, *a, **k):
+        ran.append(cmd)
+        return type("R", (), {"returncode": 32})()
+    monkeypatch.setattr(headless.subprocess, "run", fake_run)
+    assert headless.scan_partitions() is None
+    mounts = {c[-2]: c[2].split(",") for c in ran if c[0] == "mount"}
+    assert set(mounts) == {"/dev/sdz1", "/dev/sdz2", "/dev/sdz3"}
+    for opts in mounts.values():
+        assert {"ro", "nosuid", "nodev", "noexec"} <= set(opts)
+    assert "noload" in mounts["/dev/sdz2"] and "noload" not in mounts["/dev/sdz1"]
