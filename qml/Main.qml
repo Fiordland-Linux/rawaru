@@ -47,11 +47,12 @@ C.ApplicationWindow {
     property string password: ""
     property string password2: ""
     property bool autologin: false
-    property string kernel: "cachyos"
+    property string kernel: "fiord"
     property string desktop: backend.defaultDesktop
     property string dots: ""
     property bool wmTab: false
     property bool lowend: backend.ramGb > 0 && backend.ramGb <= 3
+    property bool gaming: false
     property bool desktopTouched: false
     property string greeter: ""
     property bool failed: false
@@ -123,6 +124,7 @@ C.ApplicationWindow {
     }
     function setLowEnd(v) {
         lowend = v
+        if (v) gaming = false
         if (!desktopTouched) setDesktop(desktopInfo(v ? backend.lightDesktop : backend.defaultDesktop))
     }
     function localeName(code) {
@@ -197,7 +199,8 @@ C.ApplicationWindow {
             fullname: fullname, username: username, hostname: hostname, password: password, autologin: autologin,
             kernel: kernel, desktop: desktop, shell: dots, mode: mode, shrink: opt ? opt.part : "",
             size: opt ? Math.round(fiordSize) : 0, root: mode === "manual" ? rootPart : "",
-            esp: mode === "manual" && backend.uefi ? espPart : "", greeter: greeterOffered ? greeter : "", lowend: lowend
+            esp: mode === "manual" && backend.uefi ? espPart : "", greeter: greeterOffered ? greeter : "", lowend: lowend,
+            gaming: gaming && !lowend
         })
     }
 
@@ -214,7 +217,6 @@ C.ApplicationWindow {
     onFullnameChanged: if (!usernameTouched) username = fullname.trim().split(/\s+/)[0].toLowerCase().replace(/[^a-z0-9_-]/g, "")
     onKeymapChanged: backend.setKeymap(keymap)
     onGreeterOfferedChanged: if (!greeterOffered) greeter = ""
-    onKernelChanged: if (kernel === "fiord" && !backend.fiordKernel) kernel = "cachyos"
 
     Component.onCompleted: {
         if (lowend) setDesktop(desktopInfo(backend.lightDesktop))
@@ -226,6 +228,7 @@ C.ApplicationWindow {
 
     Connections {
         target: win.backend
+        function onOptionsChanged() { if (win.kernel === "fiord" && !win.backend.fiordKernel) win.kernel = "arch" }
         function onTimezoneGuessed(tz) { if (win.timezone === "UTC" && win.step <= 5) win.timezone = tz }
         function onProbed(d, res) {
             if (d !== win.disk) return

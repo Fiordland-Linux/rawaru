@@ -151,7 +151,7 @@ def validate_config(cfg):
     if shell and shell not in d.get("shells", []):
         raise ConfigError("That shell does not go with this desktop")
     out["shell"] = resolved
-    out["kernel"] = _text(cfg, "kernel", "cachyos") or "cachyos"
+    out["kernel"] = _text(cfg, "kernel", "fiord") or "fiord"
     if out["kernel"] not in KERNELS:
         raise ConfigError("Unknown kernel")
     out["channel"] = _text(cfg, "channel")
@@ -165,7 +165,7 @@ def validate_config(cfg):
         raise ConfigError("Unknown login screen")
     if out["greeter"] and not (d["id"] == "hyprland" and resolved == "crest"):
         out["greeter"] = ""
-    for key in ("autologin", "lowend"):
+    for key in ("autologin", "lowend", "gaming"):
         v = cfg.get(key, False)
         if not isinstance(v, bool):
             raise ConfigError(f"{key} must be true or false")

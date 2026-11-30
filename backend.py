@@ -724,7 +724,7 @@ class Backend(QObject):
             self._fail("That disk is not available any more. Go back and choose it again.")
             return
         if clean["kernel"] == "fiord" and not self._fiord_kernel:
-            clean["kernel"] = "cachyos"
+            clean["kernel"] = "arch"
         if clean["greeter"] and not self._crest_greeter:
             clean["greeter"] = ""
         payload = json.dumps(clean).encode()

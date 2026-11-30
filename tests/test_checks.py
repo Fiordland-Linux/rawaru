@@ -103,7 +103,7 @@ def test_validate_config_good():
 @pytest.mark.parametrize("key,value", [
     ("disk", "/dev/sda; rm -rf /"), ("username", "root"), ("hostname", "a b"), ("password", "x\ny"),
     ("fullname", "a:b"), ("locale", "x"), ("keymap", "us us"), ("timezone", "../x"), ("desktop", "evil"),
-    ("kernel", "linux-evil"), ("kernel", "lts"), ("mode", "format-all"), ("autologin", "yes"), ("channel", "beta"),
+    ("kernel", "linux-evil"), ("kernel", "lts"), ("mode", "format-all"), ("autologin", "yes"), ("gaming", "yes"), ("channel", "beta"),
     ("stable_server", "file:///etc"), ("greeter", "sddm"), ("disk_size", -1), ("username", 5),
 ])
 def test_validate_config_rejects(key, value):
@@ -207,3 +207,10 @@ def test_check_partition():
     assert checks.check_partition("/dev/sda", "/dev/sda2", run=Runner({("lsblk",): (0, "sda\n")}))
     with pytest.raises(checks.ConfigError):
         checks.check_partition("/dev/sda", "/dev/sda2", run=Runner({("lsblk",): (0, "sdb\n")}))
+
+
+def test_default_kernel_is_fiord():
+    cfg = dict(GOOD)
+    cfg.pop("kernel")
+    out = checks.validate_config(cfg)
+    assert out["kernel"] == "fiord" and out["gaming"] is False
