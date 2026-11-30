@@ -41,7 +41,8 @@ CACHY_REPO = "\n[cachyos]\nInclude = /etc/pacman.d/cachyos-mirrorlist\n"
 CACHY_PKGS = ["cachyos-keyring", "cachyos-mirrorlist"]
 GAMING = ["fiordland-gaming"]
 KERNEL_PKGS = {"cachyos": ["linux-cachyos"], "fiord": ["linux-fiord"], "arch": []}
-KERNEL = {"name": "cachyos", "repo": True}
+KERNEL = {"name": "fiord", "repo": True}
+CACHY = {"on": False}
 GREETER = {"name": ""}
 CREST_GREETER = ["crest-greeter"]
 ESP_MNT = "/efi"
@@ -179,6 +180,10 @@ def kernel_packages(kernel, gpu_pkgs):
     return pkgs, gpu
 
 
+def uses_cachyos(cfg):
+    return cfg["kernel"] == "cachyos" or bool(cfg.get("gaming") and not cfg.get("lowend"))
+
+
 def build_packages(cfg, vendor, uefi, gpu_pkgs, guest_pkgs):
     pkgs = list(PACKAGES)
     pkgs += [p for p in desktops.packages(cfg["desktop"], cfg["shell"]) if p not in pkgs]
@@ -189,8 +194,10 @@ def build_packages(cfg, vendor, uefi, gpu_pkgs, guest_pkgs):
     kpkgs, gpu = kernel_packages(cfg["kernel"], gpu_pkgs)
     if cfg.get("lowend"):
         gpu = [p for p in gpu if not p.startswith("lib32-")]
-    pkgs += gpu + list(guest_pkgs) + CACHY_PKGS
-    if not cfg.get("lowend"):
+    pkgs += gpu + list(guest_pkgs)
+    if uses_cachyos(cfg):
+        pkgs += CACHY_PKGS
+    if cfg.get("gaming") and not cfg.get("lowend"):
         pkgs += GAMING
     pkgs += kpkgs
     if cfg.get("greeter") == "crest":
@@ -488,7 +495,7 @@ def pacman_conf():
     base = re.sub(r"(?ms)^\[cachyos\].*?(?=^\[|\Z)", "", base)
     if CHANNEL["name"] == "stable":
         base = pin_arch_repos(base, "Server = " + CHANNEL["server"])
-    if KERNEL["repo"]:
+    if CACHY["on"]:
         base = base.rstrip("\n") + "\n" + CACHY_REPO
     fd, path = tempfile.mkstemp(prefix="rawaru-pacman-", suffix=".conf")
     with os.fdopen(fd, "w") as f:
@@ -615,12 +622,12 @@ def configure(cfg, root, uefi):
         pc = re.sub(r"(?m)^#\[multilib\]\n#Include", "[multilib]\nInclude", pc)
         if "[fiordland]" not in pc:
             pc = pc.replace("[core]", FIORD_REPO + "[core]", 1)
-        if KERNEL["repo"] and "[cachyos]" not in pc:
+        if CACHY["on"] and "[cachyos]" not in pc:
             pc = pc.rstrip("\n") + "\n" + CACHY_REPO
         with open(f"{MNT}/etc/pacman.conf", "w") as f:
             f.write(pc)
-    log("added [fiordland] repo" + (" and [cachyos]" if KERNEL["repo"] else ""))
-    if KERNEL["repo"]:
+    log("added [fiordland] repo" + (" and [cachyos]" if CACHY["on"] else ""))
+    if CACHY["on"]:
         chroot("pacman-key", "--populate", "cachyos", check=False)
     set_channel()
     tz = cfg.get("timezone") or "UTC"
@@ -955,10 +962,12 @@ def main():
     try:
         root, uefi = partition(cfg)
         KERNEL["name"] = cfg["kernel"]
+        CACHY["on"] = uses_cachyos(cfg)
+        KERNEL["repo"] = cfg["kernel"] != "arch" or CACHY["on"] or cfg["greeter"] == "crest"
         GREETER["name"] = cfg["greeter"]
         CHANNEL["name"] = cfg["channel"] or default_channel()
         CHANNEL["server"] = cfg["stable_server"] or STABLE_SERVER
-        log(f"channel {CHANNEL['name']}, kernel {KERNEL['name']}" + (", low-end defaults" if cfg["lowend"] else ""))
+        log(f"channel {CHANNEL['name']}, kernel {KERNEL['name']}" + (", gaming" if CACHY["on"] and cfg["gaming"] else "") + (", low-end defaults" if cfg["lowend"] else ""))
         GPU.update(gpu_setup(gpus()))
         SERVICES.extend(GPU["services"])
         gpkgs, gsvcs = guest_tools()
@@ -972,6 +981,7 @@ def main():
             log("Optional packages unavailable, falling back to the Arch kernel")
             KERNEL["name"] = "arch"
             KERNEL["repo"] = False
+            CACHY["on"] = False
             GREETER["name"] = ""
             pacstrap(fallback_packages(pkgs))
         configure(cfg, root, uefi)

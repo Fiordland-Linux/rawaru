@@ -20,15 +20,15 @@ StepPage {
         { icon: "developer_board", label: "Graphics", value: app.backend.graphics, step: -1 }
     ]
     readonly property var kernels: {
-        const out = [{ value: "cachyos", label: "CachyOS", icon: "bolt" }, { value: "arch", label: "Arch", icon: "deployed_code" }]
+        const out = [{ value: "arch", label: "Arch", icon: "deployed_code" }, { value: "cachyos", label: "CachyOS", icon: "bolt" }]
         if (app.backend.fiordKernel)
-            out.push({ value: "fiord", label: "Fiordland", icon: "landscape" })
+            out.unshift({ value: "fiord", label: "Fiordland", icon: "landscape" })
         return out
     }
     readonly property var kernelText: ({
-        cachyos: "Tuned for responsiveness and games. The Arch kernel stays installed as a backup boot option.",
+        cachyos: "CachyOS's kernel, from CachyOS's repository, which this adds. The Arch kernel stays as a backup.",
         arch: "The stock Arch Linux kernel, nothing else added.",
-        fiord: "Fiordland's own kernel, with the BORE scheduler. The Arch kernel stays as a backup."
+        fiord: "Fiordland's own kernel build: BORE scheduler, 1000 Hz timer, BBRv3 networking. The Arch kernel stays as a backup."
     })
 
     Flickable {
@@ -151,12 +151,27 @@ StepPage {
                         width: parent.width + 32
                         icon: "eco"
                         headline: "Low-end PC"
-                        supporting: page.app.lowend ? "Lighter defaults: no gaming tools or 32-bit libraries." : "Off. Gaming tools and 32-bit libraries are included."
+                        supporting: page.app.lowend ? "Lighter defaults: no gaming tools or 32-bit libraries." : "Off. 32-bit graphics libraries are included."
                         supportingLines: 1
                         onClicked: page.app.setLowEnd(!page.app.lowend)
                         Switch {
                             checked: page.app.lowend
                             onToggled: (v) => page.app.setLowEnd(v)
+                        }
+                    }
+
+                    ListItem {
+                        x: -16
+                        width: parent.width + 32
+                        visible: !page.app.lowend
+                        icon: "sports_esports"
+                        headline: "Gaming tools"
+                        supporting: page.app.gaming ? "Steam, gamemode, MangoHud, gamescope, and Proton and Wine from CachyOS's repository." : "Off. Add them later with: sudo fiordland gaming on"
+                        supportingLines: 2
+                        onClicked: page.app.gaming = !page.app.gaming
+                        Switch {
+                            checked: page.app.gaming
+                            onToggled: (v) => page.app.gaming = v
                         }
                     }
 

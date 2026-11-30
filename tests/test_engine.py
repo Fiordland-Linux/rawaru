@@ -84,11 +84,26 @@ def nvidia():
     return engine.gpu_setup([("0x10de", 0x2684)])["pkgs"]
 
 
-def test_packages_default_cachyos():
+def test_packages_cachyos_kernel():
     pkgs = engine.build_packages(dict(CFG, shell=None, greeter=""), "amd", True, nvidia(), [])
-    assert "linux-cachyos" in pkgs and "linux-cachyos-nvidia-open" in pkgs
-    assert "fiordland-gaming" in pkgs and "amd-ucode" in pkgs and "efibootmgr" in pkgs
+    assert "linux-cachyos" in pkgs and "linux-cachyos-nvidia-open" in pkgs and "cachyos-keyring" in pkgs
+    assert "fiordland-gaming" not in pkgs and "amd-ucode" in pkgs and "efibootmgr" in pkgs
     assert len(pkgs) == len(set(pkgs))
+
+
+def test_packages_fiord_without_gaming_has_no_cachyos():
+    cfg = dict(CFG, kernel="fiord", shell=None, greeter="")
+    pkgs = engine.build_packages(cfg, "amd", True, nvidia(), [])
+    assert not any("cachyos" in p for p in pkgs) and "fiordland-gaming" not in pkgs
+    assert not engine.uses_cachyos(cfg)
+
+
+def test_packages_gaming_opt_in():
+    cfg = dict(CFG, kernel="fiord", gaming=True, shell=None, greeter="")
+    pkgs = engine.build_packages(cfg, "", True, nvidia(), [])
+    assert "fiordland-gaming" in pkgs and "cachyos-keyring" in pkgs and engine.uses_cachyos(cfg)
+    low = dict(cfg, lowend=True)
+    assert "fiordland-gaming" not in engine.build_packages(low, "", True, nvidia(), []) and not engine.uses_cachyos(low)
 
 
 def test_packages_arch_kernel_drops_cachyos_modules():

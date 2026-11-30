@@ -68,7 +68,12 @@ def test_install_sends_config_on_stdin_only(be):
     assert not any("ecret" in a for a in argv)
     sent = json.loads(be._proc.stdin)
     assert sent["password"] == CFG["password"]
-    assert sent["kernel"] == "cachyos"
+    assert sent["kernel"] == "arch"
+
+
+def test_install_unavailable_fiord_falls_back_to_arch(be):
+    be.install(dict(CFG, kernel="fiord"))
+    assert json.loads(be._proc.stdin)["kernel"] == "arch"
     assert be._proc.closed
 
 
