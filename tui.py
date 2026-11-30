@@ -25,8 +25,9 @@ def dialog(*args, allow_back=True):
     return p.stdout
 
 
-def msg(text, title=TITLE):
-    subprocess.run(["dialog", "--backtitle", f"{TITLE} installer", "--title", title, "--msgbox", text, "14", "70"])
+def msg(text, title=TITLE, height=14):
+    subprocess.run(["dialog", "--backtitle", f"{TITLE} installer", "--title", title, "--msgbox", text, str(height),
+                    "70"])
 
 
 def ask(title, text, default=""):
@@ -97,11 +98,16 @@ def ssh_keys():
             pass
 
 
+def welcome():
+    code = headless.web_code()
+    return ("Welcome! This installs Fiordland Server: a small, stable base with SSH, a firewall, btrfs snapshots "
+            "and an optional web dashboard.\n\nNo monitor? Open one of these in a browser on another computer:\n\n"
+            + "\n".join(f"  http://{a}" for a in headless.addresses()) + "\n  http://fiordland-install.local"
+            + (f"\n\nIf the page says it's open on another device, enter this code: {code}" if code else ""))
+
+
 def interactive():
-    msg("Welcome! This installs Fiordland Server: a small, stable base with SSH, a firewall, btrfs snapshots "
-        "and an optional web dashboard.\n\nNo monitor? Open one of these in a browser on another computer:\n\n"
-        + "\n".join(f"  http://{a}" for a in headless.addresses()) + "\n  http://fiordland-install.local",
-        "Fiordland Server")
+    msg(welcome(), "Fiordland Server", 20)
     network()
     cfg = {}
     steps = ["keymap", "disk", "hostname", "username", "password", "keys", "sshpw", "kernel", "channel",
@@ -190,7 +196,13 @@ def install(cfg):
                 gauge.stdin.flush()
             except OSError:
                 pass
-    t = job.start(cfg, on_event)
+    try:
+        t = job.start(cfg, on_event)
+    except ValueError as e:
+        gauge.stdin.close()
+        gauge.wait()
+        msg(str(e), "Install")
+        return False
     t.join()
     try:
         gauge.stdin.close()

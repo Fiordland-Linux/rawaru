@@ -2,6 +2,7 @@ import fcntl
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -14,8 +15,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ENGINE = os.path.join(HERE, "engine.py")
 LOG = "/var/log/fiordland-install.log"
 LOCK = "/run/fiordland-install.lock"
+CODE_FILE = "/run/fiordland-install.code"
 CONFIG_NAME = "fiordland-install.json"
 GITHUB_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
+CLAIM_RE = re.compile(r"[A-HJ-NP-Z2-9]{12}")
 MIN_DISK = 8 * 1024 ** 3
 
 KEYMAPS = [("us", "English (US)"), ("gb", "English (UK)"), ("de", "German"), ("fr", "French"), ("es", "Spanish"),
@@ -209,7 +212,8 @@ def scan_partitions():
             continue
         tmp = tempfile.mkdtemp(prefix="fiord-scan-")
         try:
-            if subprocess.run(["mount", "-o", "ro", p["path"], tmp], capture_output=True, timeout=20).returncode:
+            opts = "ro,nosuid,nodev,noexec" + (",noload" if p.get("fstype") == "ext4" else "")
+            if subprocess.run(["mount", "-o", opts, p["path"], tmp], capture_output=True, timeout=20).returncode:
                 continue
             try:
                 f = os.path.join(tmp, CONFIG_NAME)
@@ -251,6 +255,23 @@ def reinstall_source():
     return dev[5:], loop
 
 
+def norm_code(code):
+    return re.sub(r"[^A-Z0-9]", "", code.upper()) if isinstance(code, str) else ""
+
+
+def reinstall_claim():
+    try:
+        with open("/proc/cmdline") as f:
+            args = f.read().split()
+    except OSError:
+        return None
+    for a in args:
+        if a.startswith("fiordland.claim="):
+            code = norm_code(a.split("=", 1)[1])
+            return code if CLAIM_RE.fullmatch(code) else ""
+    return None
+
+
 def cancel_reinstall():
     src = reinstall_source()
     if not src:
@@ -272,6 +293,59 @@ def cancel_reinstall():
             os.rmdir(tmp)
         except OSError:
             pass
+
+
+def web_code():
+    code = f"{secrets.randbelow(10000):04d}-{secrets.randbelow(10000):04d}"
+    tmp = ""
+    try:
+        fd, tmp = tempfile.mkstemp(prefix=".fiordland-code-", dir=os.path.dirname(CODE_FILE))
+        with os.fdopen(fd, "w") as f:
+            f.write(code + "\n")
+        os.link(tmp, CODE_FILE)
+        return code
+    except FileExistsError:
+        pass
+    except OSError:
+        return ""
+    finally:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+    try:
+        fd = os.open(CODE_FILE, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd) as f:
+            st = os.fstat(f.fileno())
+            code = f.read(64).strip()
+    except OSError:
+        return ""
+    if st.st_uid != os.geteuid() or st.st_mode & 0o077 or not re.fullmatch(r"\d{4}-\d{4}", code):
+        return ""
+    return code
+
+
+def take_lock():
+    try:
+        fd = os.open(LOCK, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    except OSError:
+        return None
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        return None
+    return fd
+
+
+def open_log():
+    try:
+        fd = os.open(LOG, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        os.fchmod(fd, 0o600)
+        return os.fdopen(fd, "a")
+    except OSError:
+        return open(os.devnull, "w")
 
 
 def summary(cfg):
@@ -310,12 +384,9 @@ class Install:
         with self.lock:
             if self.running or self.done:
                 raise ValueError("An install already ran. Reboot to start again")
-            fd = os.open(LOCK, os.O_RDWR | os.O_CREAT, 0o600)
-            try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except OSError:
-                os.close(fd)
-                raise ValueError("Another install is already running, on the screen or in a browser") from None
+            fd = take_lock()
+            if fd is None:
+                raise ValueError("Another install is already running, on the screen or in a browser")
             self.lockfd = fd
             self.running = True
             self.error = self.detail = ""
@@ -327,10 +398,7 @@ class Install:
     def run(self, cfg, on_event=None):
         text = json.dumps(cfg)
         cfg["password"] = ""
-        try:
-            log = open(LOG, "a")
-        except OSError:
-            log = open(os.devnull, "w")
+        log = open_log()
         try:
             p = subprocess.Popen([sys.executable, ENGINE, "-"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                  stderr=subprocess.STDOUT, text=True, bufsize=1)

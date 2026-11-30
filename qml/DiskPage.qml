@@ -165,7 +165,7 @@ StepPage {
                                     leading: "radio"
                                     selected: opt.on
                                     headline: opt.modelData.kind === "shrink"
-                                        ? "Install alongside " + (page.app.probe.system || opt.modelData.label)
+                                        ? "Install alongside " + opt.modelData.label
                                         : "Install in the free space"
                                     supporting: opt.modelData.kind === "shrink"
                                         ? "Shrinks " + opt.modelData.label + " (" + opt.modelData.part + ") to make room. Nothing is deleted, and you pick the system when the computer starts."

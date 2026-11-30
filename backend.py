@@ -277,6 +277,32 @@ def wifi_device(text):
     return devs[0][0] if devs else ""
 
 
+def wifi_profiles():
+    try:
+        r = nmcli(["-t", "-f", "UUID,TYPE", "connection", "show"], 8)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if r.returncode != 0:
+        return None
+    rows = [split_terse(l) for l in r.stdout.splitlines()]
+    return {row[0] for row in rows if len(row) >= 2 and row[0] and row[1] == "802-11-wireless"}
+
+
+def forget_new_profiles(before):
+    if before is None:
+        return []
+    after = wifi_profiles()
+    if after is None:
+        return []
+    gone = sorted(after - before)
+    for uuid in gone:
+        try:
+            nmcli(["connection", "delete", "uuid", uuid], 15, root=True)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return gone
+
+
 def wifi_error(text):
     t = text.lower()
     if "secrets were required" in t or "802-1x" in t or "password" in t or "psk" in t:
@@ -422,7 +448,10 @@ class Backend(QObject):
                 msg = "" if ok else "Wrong password, try again"
                 if ok:
                     self._online = True
+            elif re.fullmatch(r"--?(a|as|ask)", ssid):
+                msg = "The installer can't join a network with this name. Use ethernet or rename the network"
             else:
+                before = None
                 try:
                     args = ["--wait", "30", "device", "wifi", "connect", ssid]
                     if password:
@@ -432,12 +461,15 @@ class Backend(QObject):
                     dev = wifi_device(nmcli(["-t", "-f", "DEVICE,TYPE,STATE", "device"], 8).stdout)
                     if dev:
                         args += ["ifname", dev]
+                    before = wifi_profiles()
                     r = nmcli(args, 60, root=True, stdin=password + "\n" if password else None)
                     ok = r.returncode == 0
                     if not ok:
-                        msg = wifi_error(r.stdout + r.stderr)
+                        msg = wifi_error(r.stderr)
                 except (OSError, ValueError, subprocess.SubprocessError):
                     msg = "Couldn't connect, try again"
+                if not ok:
+                    forget_new_profiles(before)
                 if ok:
                     end = time.monotonic() + 15
                     while time.monotonic() < end:

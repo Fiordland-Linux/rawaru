@@ -232,3 +232,129 @@ def test_failed_wifi_join_keeps_profile_and_sends_secret_on_stdin(be, monkeypatc
     assert kw["stdin"] == "dummy-secret\n"
     assert args[0] == "--ask"
     assert all("dummy-secret" not in cmd and "delete" not in cmd for cmd, _ in commands)
+
+
+SHIM = """#!{py}
+import json, os, sys
+log = os.environ["SHIM_LOG"]
+name = os.path.basename(sys.argv[0])
+args = sys.argv[1:]
+data = sys.stdin.read() if name == "nmcli" and "--ask" in args else ""
+with open(os.path.join(log, "calls"), "a") as f:
+    f.write(json.dumps({{"argv": [name, *args], "stdin": data}}) + "\\n")
+if name == "sudo":
+    assert args[0] == "-n"
+    os.execvp(args[1], args[1:])
+prof = os.path.join(log, "profiles")
+rows = open(prof).read().splitlines()
+if args[:4] == ["-t", "-f", "DEVICE,TYPE,STATE", "device"]:
+    print("wlan0:wifi:disconnected")
+elif args[:4] == ["-t", "-f", "UUID,TYPE", "connection"]:
+    print("\\n".join(rows))
+elif args[:4] == ["-t", "-f", "CONNECTIVITY", "general"]:
+    print("full")
+elif args[:3] == ["connection", "delete", "uuid"]:
+    open(prof, "w").write("".join(r + "\\n" for r in rows if not r.startswith(args[3] + ":")))
+elif "connect" in args:
+    open(prof, "a").write("33333333-3333-3333-3333-333333333333:802-11-wireless\\n")
+    sys.stdout.write("Password: " + "*" * len(data.strip()) + "\\n")
+    if data.strip() != os.environ.get("SHIM_GOOD", ""):
+        sys.stderr.write("Error: Connection activation failed: Secrets were required, but not provided.\\n")
+        sys.exit(4)
+"""
+
+
+@pytest.fixture
+def shim(tmp_path, monkeypatch):
+    import sys
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    for name in ("sudo", "nmcli"):
+        f = bindir / name
+        f.write_text(SHIM.format(py=sys.executable))
+        f.chmod(0o755)
+    (tmp_path / "profiles").write_text(
+        "11111111-1111-1111-1111-111111111111:802-11-wireless\n22222222-2222-2222-2222-222222222222:802-3-ethernet\n")
+    monkeypatch.setenv("PATH", str(bindir))
+    monkeypatch.setenv("SHIM_LOG", str(tmp_path))
+    monkeypatch.setattr(backend.os, "geteuid", lambda: 1000)
+    monkeypatch.setattr(backend.threading, "Thread", lambda target, daemon: type("T", (), {"start": staticmethod(target)})())
+
+    def calls():
+        f = tmp_path / "calls"
+        return [json.loads(l) for l in f.read_text().splitlines()] if f.exists() else []
+
+    return tmp_path, calls
+
+
+def join(be, ssid, password):
+    got = []
+    be._dry = False
+    be.wifiConnected.connect(lambda ok, msg: got.append((ok, msg)))
+    be.connectWifi(ssid, password)
+    return got[-1]
+
+
+def test_wifi_secret_never_reaches_any_argv_or_log(be, shim, monkeypatch):
+    tmp, calls = shim
+    monkeypatch.setattr(backend, "private_log_path", lambda: str(tmp / "rawaru.log"))
+    secret = "Dummy-Secret-7fa1"
+    assert join(be, "test-network", secret) == (False, "Wrong password, try again")
+    seen = calls()
+    assert seen and all(secret not in " ".join(c["argv"]) for c in seen)
+    joins = [c for c in seen if "connect" in c["argv"]]
+    assert [c["argv"][0] for c in joins] == ["sudo", "nmcli"]
+    assert joins[0]["argv"][:3] == ["sudo", "-n", "nmcli"]
+    assert joins[1]["stdin"] == secret + "\n"
+    assert all(c["stdin"] == "" for c in seen if c is not joins[1])
+    assert secret not in "\n".join(be._log)
+    be.saveLog()
+    assert secret not in (tmp / "rawaru.log").read_text()
+
+
+def test_failed_wifi_join_only_removes_the_profile_it_created(be, shim):
+    tmp, calls = shim
+    join(be, "test-network", "wrong-pass-1")
+    deletes = [c["argv"] for c in calls() if "delete" in c["argv"]]
+    assert [d[-4:] for d in deletes if d[0] == "nmcli"] == [["connection", "delete", "uuid", "33333333-3333-3333-3333-333333333333"]]
+    left = (tmp / "profiles").read_text()
+    assert "11111111-1111-1111-1111-111111111111" in left
+    assert "22222222-2222-2222-2222-222222222222" in left
+    assert "33333333" not in left
+
+
+def test_successful_wifi_join_keeps_its_profile(be, shim, monkeypatch):
+    tmp, calls = shim
+    monkeypatch.setenv("SHIM_GOOD", "right-pass-1")
+    assert join(be, "test-network", "right-pass-1") == (True, "")
+    assert not any("delete" in c["argv"] for c in calls())
+    assert "33333333" in (tmp / "profiles").read_text()
+
+
+def test_wifi_cleanup_is_skipped_when_profiles_cannot_be_listed(monkeypatch):
+    commands = []
+
+    def nmcli(args, timeout=30, **kw):
+        commands.append(args)
+        return subprocess.CompletedProcess(args, 8, "", "Error: NetworkManager is not running.")
+
+    monkeypatch.setattr(backend, "nmcli", nmcli)
+    assert backend.forget_new_profiles(None) == []
+    assert backend.forget_new_profiles({"a"}) == []
+    assert not any("delete" in c for c in commands)
+
+
+@pytest.mark.parametrize("ssid", ["-a", "--as", "-ask", "--ask"])
+def test_ssid_that_nmcli_reads_as_an_option_is_not_passed(be, shim, ssid):
+    tmp, calls = shim
+    ok, msg = join(be, ssid, "dummy-secret")
+    assert not ok and msg
+    assert not any("connect" in c["argv"] for c in calls())
+
+
+@pytest.mark.parametrize("ssid", ["-dash", "--asking", "-A", "--"])
+def test_other_dash_ssids_still_reach_nmcli(be, shim, ssid):
+    tmp, calls = shim
+    join(be, ssid, "dummy-secret")
+    joins = [c["argv"] for c in calls() if "connect" in c["argv"] and c["argv"][0] == "nmcli"]
+    assert joins and joins[0][joins[0].index("connect") + 1] == ssid
