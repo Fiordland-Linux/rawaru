@@ -680,14 +680,14 @@ def configure(cfg, root, uefi):
 
 
 def set_channel():
-    if CHANNEL["name"] != "stable":
-        return
+    stable = CHANNEL["name"] == "stable"
     if not DRY and not os.path.exists(MNT + "/usr/bin/fiordland-channel"):
-        log("this fiordland-base has no stable channel yet, staying on rolling")
+        if stable:
+            log("this fiordland-base has no stable channel yet, staying on rolling")
         return
-    if CHANNEL["server"] != STABLE_SERVER:
+    if stable and CHANNEL["server"] != STABLE_SERVER:
         write("/etc/pacman.d/fiordland-stable", f"Server = {CHANNEL['server']}\n")
-    chroot("fiordland-channel", "stable")
+    chroot("fiordland-channel", "stable" if stable else "rolling")
 
 
 def bootloader(cfg, root, uefi):

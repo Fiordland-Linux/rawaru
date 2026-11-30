@@ -368,3 +368,32 @@ def test_release_mnt_skips_gpgconf_when_keyring_missing(monkeypatch, calls, tmp_
     monkeypatch.setattr(engine, "mounted", mounted)
     engine.release_mnt()
     assert not any(c[0] == "gpgconf" for c, _ in calls)
+
+
+@pytest.mark.parametrize("name,server,want,written", [
+    ("rolling", engine.STABLE_SERVER, "rolling", []),
+    ("stable", engine.STABLE_SERVER, "stable", []),
+    ("stable", "https://m.example/stable", "stable", ["/etc/pacman.d/fiordland-stable"]),
+])
+def test_set_channel_records_the_choice(monkeypatch, tmp_path, name, server, want, written):
+    ran, files = [], []
+    (tmp_path / "usr" / "bin").mkdir(parents=True)
+    (tmp_path / "usr" / "bin" / "fiordland-channel").touch()
+    monkeypatch.setattr(engine, "MNT", str(tmp_path))
+    monkeypatch.setattr(engine, "DRY", False)
+    monkeypatch.setattr(engine, "chroot", lambda *a, **k: ran.append(a))
+    monkeypatch.setattr(engine, "write", lambda path, text, mode=0o644: files.append(path))
+    monkeypatch.setattr(engine, "CHANNEL", {"name": name, "server": server})
+    engine.set_channel()
+    assert ran == [("fiordland-channel", want)]
+    assert files == written
+
+
+def test_set_channel_skips_old_base(monkeypatch, tmp_path):
+    ran = []
+    monkeypatch.setattr(engine, "MNT", str(tmp_path))
+    monkeypatch.setattr(engine, "DRY", False)
+    monkeypatch.setattr(engine, "chroot", lambda *a, **k: ran.append(a))
+    monkeypatch.setattr(engine, "CHANNEL", {"name": "rolling", "server": engine.STABLE_SERVER})
+    engine.set_channel()
+    assert ran == []
