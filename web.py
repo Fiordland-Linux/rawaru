@@ -159,6 +159,23 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "fiordland-install"
     sys_version = ""
     timeout = 20
+    deadline = 10
+
+    def setup(self):
+        super().setup()
+        self.got = threading.Event()
+        threading.Thread(target=self.watch, daemon=True).start()
+
+    def watch(self):
+        if not self.got.wait(self.deadline):
+            try:
+                self.connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    def finish(self):
+        self.got.set()
+        super().finish()
 
     def send(self, code, body, ctype="application/json", cookie=None):
         if not isinstance(body, bytes):
@@ -201,6 +218,7 @@ class Handler(BaseHTTPRequestHandler):
         return False
 
     def do_GET(self):
+        self.got.set()
         if not self.guard():
             return
         if self.path in ("/", "/index.html"):
@@ -224,6 +242,7 @@ class Handler(BaseHTTPRequestHandler):
         if n < 0 or n > MAX_BODY:
             raise ValueError("Request too large")
         raw = self.rfile.read(n) if n else b""
+        self.got.set()
         if len(raw) != n:
             raise ValueError("Request cut short")
         try:

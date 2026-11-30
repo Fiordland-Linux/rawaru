@@ -487,3 +487,25 @@ def test_tui_shows_the_code_and_survives_a_browser_install(monkeypatch, tmp_path
     finally:
         os.close(held)
     assert "already running" in shown[0]
+
+
+def test_slow_request_is_cut_off_at_the_deadline(srv, monkeypatch):
+    monkeypatch.setattr(web.Handler, "deadline", 1)
+    s = socket.create_connection(("127.0.0.1", srv["port"]), timeout=5)
+    closed = False
+    try:
+        s.sendall(b"GET / HTTP/1.1\r\n")
+        end = time.monotonic() + 3
+        while time.monotonic() < end:
+            s.sendall(b"X")
+            time.sleep(0.3)
+        s.settimeout(1)
+        closed = s.recv(100) == b""
+    except (BrokenPipeError, ConnectionResetError):
+        closed = True
+    except socket.timeout:
+        closed = False
+    finally:
+        s.close()
+    assert closed
+    assert Client(srv["port"]).req("GET", "/")[0] == 200
