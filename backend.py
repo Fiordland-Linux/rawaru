@@ -448,6 +448,8 @@ class Backend(QObject):
                 msg = "" if ok else "Wrong password, try again"
                 if ok:
                     self._online = True
+            elif re.fullmatch(r"--?(a|as|ask)", ssid):
+                msg = "The installer can't join a network with this name. Use ethernet or rename the network"
             else:
                 before = None
                 try:

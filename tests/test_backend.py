@@ -281,7 +281,8 @@ def shim(tmp_path, monkeypatch):
     monkeypatch.setattr(backend.threading, "Thread", lambda target, daemon: type("T", (), {"start": staticmethod(target)})())
 
     def calls():
-        return [json.loads(l) for l in (tmp_path / "calls").read_text().splitlines()]
+        f = tmp_path / "calls"
+        return [json.loads(l) for l in f.read_text().splitlines()] if f.exists() else []
 
     return tmp_path, calls
 
@@ -341,3 +342,19 @@ def test_wifi_cleanup_is_skipped_when_profiles_cannot_be_listed(monkeypatch):
     assert backend.forget_new_profiles(None) == []
     assert backend.forget_new_profiles({"a"}) == []
     assert not any("delete" in c for c in commands)
+
+
+@pytest.mark.parametrize("ssid", ["-a", "--as", "-ask", "--ask"])
+def test_ssid_that_nmcli_reads_as_an_option_is_not_passed(be, shim, ssid):
+    tmp, calls = shim
+    ok, msg = join(be, ssid, "dummy-secret")
+    assert not ok and msg
+    assert not any("connect" in c["argv"] for c in calls())
+
+
+@pytest.mark.parametrize("ssid", ["-dash", "--asking", "-A", "--"])
+def test_other_dash_ssids_still_reach_nmcli(be, shim, ssid):
+    tmp, calls = shim
+    join(be, ssid, "dummy-secret")
+    joins = [c["argv"] for c in calls() if "connect" in c["argv"] and c["argv"][0] == "nmcli"]
+    assert joins and joins[0][joins[0].index("connect") + 1] == ssid
