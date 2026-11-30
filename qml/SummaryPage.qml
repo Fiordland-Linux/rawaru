@@ -28,7 +28,7 @@ StepPage {
     readonly property var kernelText: ({
         cachyos: "Tuned for responsiveness and games. The Arch kernel stays installed as a backup boot option.",
         arch: "The stock Arch Linux kernel, nothing else added.",
-        fiord: "Fiordland's own kernel, built and tested for this release. The Arch kernel stays as a backup."
+        fiord: "Fiordland's own kernel, with the BORE scheduler. The Arch kernel stays as a backup."
     })
 
     Flickable {
