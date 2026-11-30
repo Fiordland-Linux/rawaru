@@ -158,7 +158,7 @@ def interactive():
             elif s == "channel":
                 cfg["channel"] = menu("Updates", "Updates are manual and every update takes a btrfs snapshot first, "
                                       "so you can roll back from the boot menu. Which packages?",
-                                      [("stable", "Stable: tested snapshot of Arch (recommended)"),
+                                      [("stable", "Stable: Arch snapshot, moved forward by hand (default)"),
                                        ("rolling", "Rolling: Arch packages the day they come out")],
                                       cfg.get("channel", "stable"))
             elif s == "dashboard":
