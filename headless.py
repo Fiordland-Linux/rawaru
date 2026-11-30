@@ -30,8 +30,8 @@ KEYMAPS = [("us", "English (US)"), ("gb", "English (UK)"), ("de", "German"), ("f
 KERNELS = [
     ("lts", "linux-lts", "Long-term support. Changes the least, best for a box you set up once and forget. "
                          "Pick this if you're not sure."),
-    ("fiord", "linux-fiord", "Fiordland's tuned kernel. Newer hardware support and better performance under "
-                             "load, but it updates more often. linux-lts is kept as a backup boot entry."),
+    ("fiord", "linux-fiord", "Fiordland's kernel. It follows the current kernel series, so it supports newer "
+                             "hardware, but it updates more often. linux-lts is kept as a backup boot entry."),
 ]
 
 
