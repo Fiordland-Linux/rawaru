@@ -103,13 +103,19 @@ def test_validate_config_good():
 @pytest.mark.parametrize("key,value", [
     ("disk", "/dev/sda; rm -rf /"), ("username", "root"), ("hostname", "a b"), ("password", "x\ny"),
     ("fullname", "a:b"), ("locale", "x"), ("keymap", "us us"), ("timezone", "../x"), ("desktop", "evil"),
-    ("kernel", "linux-evil"), ("mode", "format-all"), ("autologin", "yes"), ("channel", "beta"),
+    ("kernel", "linux-evil"), ("kernel", "lts"), ("mode", "format-all"), ("autologin", "yes"), ("channel", "beta"),
     ("stable_server", "file:///etc"), ("greeter", "sddm"), ("disk_size", -1), ("username", 5),
 ])
 def test_validate_config_rejects(key, value):
     cfg = dict(GOOD, **{key: value})
     with pytest.raises(checks.ConfigError):
         checks.validate_config(cfg)
+
+
+def test_validate_config_has_no_server_profile():
+    out = checks.validate_config(dict(GOOD, profile="server", ssh_keys=["x"], dashboard=True))
+    assert out["desktop"] == "plasma" and out["kernel"] == "cachyos"
+    assert not {"profile", "ssh_keys", "ssh_password", "dashboard"} & set(out)
 
 
 def test_validate_config_manual_partitions():
