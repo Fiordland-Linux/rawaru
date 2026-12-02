@@ -45,7 +45,7 @@ Item {
 
         Txt {
             id: floating
-            x: field.icon !== "" ? 50 : 16
+            x: field.icon !== "" && lead.shown ? 50 : 16
             y: field.floated ? 7 : (box.height - height) / 2
             text: field.label
             role: field.floated ? Theme.bodyS : Theme.bodyL

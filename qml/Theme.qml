@@ -7,31 +7,31 @@ QtObject {
     property bool dark: true
     property bool lowEnd: false
 
-    readonly property color primary: dark ? "#9ECAFF" : "#2C6197"
-    readonly property color inkPrimary: dark ? "#00325A" : "#FFFFFF"
-    readonly property color primaryContainer: dark ? "#1D4A74" : "#D2E4FF"
-    readonly property color inkPrimaryContainer: dark ? "#D2E4FF" : "#001C37"
-    readonly property color secondary: dark ? "#BAC8DB" : "#535F70"
-    readonly property color secondaryContainer: dark ? "#3A4857" : "#D6E4F7"
-    readonly property color inkSecondaryContainer: dark ? "#D6E4F7" : "#101C2B"
-    readonly property color tertiary: dark ? "#86D6CB" : "#006A62"
-    readonly property color tertiaryContainer: dark ? "#00504A" : "#A2F2E6"
-    readonly property color inkTertiaryContainer: dark ? "#A2F2E6" : "#00201D"
+    readonly property color primary: dark ? "#D3D6DB" : "#3B4047"
+    readonly property color inkPrimary: dark ? "#1B1D20" : "#FFFFFF"
+    readonly property color primaryContainer: dark ? "#3A3E44" : "#DDE0E5"
+    readonly property color inkPrimaryContainer: dark ? "#EDEEF0" : "#1B1D20"
+    readonly property color secondary: dark ? "#B6BAC0" : "#585C62"
+    readonly property color secondaryContainer: dark ? "#33373C" : "#E1E3E7"
+    readonly property color inkSecondaryContainer: dark ? "#E1E3E6" : "#1B1D20"
+    readonly property color tertiary: dark ? "#B6BAC0" : "#585C62"
+    readonly property color tertiaryContainer: dark ? "#3A3E44" : "#DDE0E5"
+    readonly property color inkTertiaryContainer: dark ? "#E1E3E6" : "#1B1D20"
     readonly property color error: dark ? "#FFB4AB" : "#BA1A1A"
     readonly property color errorContainer: dark ? "#93000A" : "#FFDAD6"
     readonly property color inkErrorContainer: dark ? "#FFDAD6" : "#410002"
-    readonly property color surface: dark ? "#0E1217" : "#F8F9FF"
-    readonly property color surfaceDim: dark ? "#0E1217" : "#D8DAE0"
-    readonly property color surfaceBright: dark ? "#34383E" : "#F8F9FF"
-    readonly property color surfaceContainerLowest: dark ? "#090D12" : "#FFFFFF"
-    readonly property color surfaceContainerLow: dark ? "#161B21" : "#F2F3F9"
-    readonly property color surfaceContainer: dark ? "#1A1F25" : "#ECEEF4"
-    readonly property color surfaceContainerHigh: dark ? "#252A30" : "#E6E8EE"
-    readonly property color surfaceContainerHighest: dark ? "#30353B" : "#E1E2E8"
-    readonly property color inkSurface: dark ? "#E1E2E8" : "#191C20"
-    readonly property color inkSurfaceVariant: dark ? "#C1C7D0" : "#41474F"
-    readonly property color outline: dark ? "#8B919A" : "#717880"
-    readonly property color outlineVariant: dark ? "#41474F" : "#C1C7D0"
+    readonly property color surface: dark ? "#1B1C1E" : "#F5F5F6"
+    readonly property color surfaceDim: dark ? "#1B1C1E" : "#D9DADC"
+    readonly property color surfaceBright: dark ? "#3A3C40" : "#F5F5F6"
+    readonly property color surfaceContainerLowest: dark ? "#151617" : "#FFFFFF"
+    readonly property color surfaceContainerLow: dark ? "#1F2022" : "#F0F0F2"
+    readonly property color surfaceContainer: dark ? "#242527" : "#EAEAEC"
+    readonly property color surfaceContainerHigh: dark ? "#2D2E31" : "#E4E4E6"
+    readonly property color surfaceContainerHighest: dark ? "#37383C" : "#DEDEE0"
+    readonly property color inkSurface: dark ? "#E6E7E9" : "#1B1C1E"
+    readonly property color inkSurfaceVariant: dark ? "#B0B3B9" : "#47494E"
+    readonly property color outline: dark ? "#878A90" : "#76787D"
+    readonly property color outlineVariant: dark ? "#45474B" : "#C4C6CA"
     readonly property color scrim: "#000000"
 
     readonly property color inkError: dark ? "#690005" : "#FFFFFF"
@@ -67,9 +67,9 @@ QtObject {
     readonly property var titleL: ({ size: 22, line: 28, weight: 600 })
     readonly property var titleM: ({ size: 16, line: 24, weight: 600 })
     readonly property var titleS: ({ size: 14, line: 20, weight: 600 })
-    readonly property var bodyL: ({ size: 16, line: 24, weight: 400 })
-    readonly property var bodyM: ({ size: 14, line: 20, weight: 400 })
-    readonly property var bodyS: ({ size: 12, line: 16, weight: 400 })
+    readonly property var bodyL: ({ size: 16, line: 24, weight: 500 })
+    readonly property var bodyM: ({ size: 14, line: 20, weight: 500 })
+    readonly property var bodyS: ({ size: 12, line: 16, weight: 500 })
     readonly property var labelL: ({ size: 14, line: 20, weight: 600 })
     readonly property var labelM: ({ size: 12, line: 16, weight: 600 })
     readonly property var labelS: ({ size: 11, line: 16, weight: 600 })

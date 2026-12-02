@@ -35,7 +35,8 @@ Item {
         }
         Txt {
             anchors.verticalCenter: parent.verticalCenter
-            text: "fiordland"
+            text: "Fiordland"
+            color: "#FFFFFF"
             role: Theme.titleL
             emphasized: true
         }
@@ -46,7 +47,6 @@ Item {
         anchors.rightMargin: 32
         y: 30
         variant: "glass"
-        icon: "translate"
         trailingIcon: "expand_more"
         text: welcome.app.localeName(welcome.app.sysLocale)
         onClicked: welcome.app.openLanguage()
@@ -67,21 +67,10 @@ Item {
             }
         }
 
-        Chip {
-            glass: true
-            icon: "auto_awesome"
-            tint: Theme.tertiary
-            text: "Fiordland 1"
-        }
-        Item { width: 1; height: 20 }
         Txt {
-            text: "welcome to"
-            role: welcome.roomy ? Theme.displayS : Theme.headlineL
-            color: Theme.inkSurfaceVariant
-        }
-        Txt {
-            text: "fiordland"
-            role: welcome.roomy ? ({ size: 76, line: 84, weight: 500 }) : Theme.displayL
+            text: "Welcome to Fiordland"
+            color: "#FFFFFF"
+            role: welcome.roomy ? ({ size: 56, line: 64, weight: 500 }) : Theme.displayS
             emphasized: true
         }
         Item { width: 1; height: 14 }
@@ -89,7 +78,7 @@ Item {
             width: Math.min(parent.width, 500)
             text: "Install it on this computer, or keep trying it live. Nothing on your disks changes until you say so."
             role: Theme.bodyL
-            color: Theme.inkSurfaceVariant
+            color: "#FFFFFF"
             wrapMode: Text.WordWrap
             lineHeightMode: Text.ProportionalHeight
             lineHeight: 1.3
@@ -99,44 +88,27 @@ Item {
             spacing: 12
             PillButton {
                 size: 56
-                icon: "download"
                 text: "Install Fiordland"
                 onClicked: welcome.app.begin()
             }
             PillButton {
                 size: 56
                 variant: "glass"
-                text: "Keep trying it"
+                text: "Try Fiordland"
                 onClicked: welcome.app.backend.quit()
             }
         }
     }
 
-    Column {
+    Txt {
         anchors.right: parent.right
-        anchors.rightMargin: 32
+        anchors.rightMargin: 40
         anchors.bottom: parent.bottom
         anchors.bottomMargin: welcome.roomy ? 72 : 48
-        spacing: 8
-        Chip {
-            anchors.right: parent.right
-            glass: true
-            icon: "memory"
-            text: welcome.app.backend.uefi ? "UEFI" : "BIOS"
-        }
-        Chip {
-            anchors.right: parent.right
-            glass: true
-            icon: "developer_board"
-            text: welcome.app.backend.graphics
-        }
-        Chip {
-            anchors.right: parent.right
-            visible: welcome.app.backend.dryRun
-            glass: true
-            icon: "visibility"
-            tint: Theme.tertiary
-            text: "Preview mode"
-        }
+        horizontalAlignment: Text.AlignRight
+        role: Theme.bodyM
+        color: "#FFFFFF"
+        text: (welcome.app.backend.uefi ? "UEFI" : "BIOS") + "  |  " + welcome.app.backend.graphics
+              + (welcome.app.backend.dryRun ? "\nPreview mode, nothing will be changed" : "")
     }
 }

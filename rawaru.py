@@ -27,7 +27,7 @@ def main():
     app.setApplicationName("rawaru")
     app.setApplicationDisplayName("Install Fiordland")
     app.setDesktopFileName("rawaru")
-    app.setWindowIcon(QIcon.fromTheme("system-software-install"))
+    app.setWindowIcon(QIcon.fromTheme("rawaru", QIcon(os.path.join(HERE, "qml", "fiordland.svg"))))
     backend = Backend(dry_run=dry)
     engine = build(backend)
     if not engine.rootObjects():

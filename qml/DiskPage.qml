@@ -7,7 +7,7 @@ StepPage {
 
     index: 2
     overline: "Step 2 of 5"
-    title: "choose a disk"
+    title: "Choose a disk"
     subtitle: "Fiordland gets its own space. Nothing is written until you press Install."
 
     readonly property var disks: app.backend.disks
@@ -51,6 +51,7 @@ StepPage {
                         onClicked: page.app.pickDisk(modelData.path)
 
                         ExpressiveShape {
+                            visible: false
                             x: 18
                             y: 18
                             width: 44
@@ -66,9 +67,8 @@ StepPage {
                             }
                         }
                         Txt {
-                            anchors.right: parent.right
-                            anchors.rightMargin: 20
-                            y: 22
+                            x: 18
+                            y: 18
                             text: dcard.modelData.sizeText
                             role: Theme.titleL
                             emphasized: true

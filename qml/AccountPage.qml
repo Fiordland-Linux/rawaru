@@ -6,7 +6,7 @@ StepPage {
 
     index: 3
     overline: "Step 3 of 5"
-    title: "make your account"
+    title: "Make your account"
     subtitle: "The user you log in as every day. It can run admin tasks with your password."
 
     readonly property bool wide: width >= 720

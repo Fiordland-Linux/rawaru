@@ -7,7 +7,7 @@ StepPage {
 
     index: 5
     overline: "Step 5 of 5"
-    title: "ready to install"
+    title: "Ready to install"
     subtitle: "Check everything below. Nothing has changed on your computer yet."
 
     readonly property int cols: width >= 640 ? 2 : 1
@@ -63,6 +63,7 @@ StepPage {
                         interactive: modelData.step >= 0
                         onClicked: page.app.go(modelData.step)
                         ExpressiveShape {
+                            visible: false
                             x: 16
                             anchors.verticalCenter: parent.verticalCenter
                             width: 44
@@ -77,7 +78,7 @@ StepPage {
                             }
                         }
                         Column {
-                            x: 74
+                            x: 20
                             anchors.verticalCenter: parent.verticalCenter
                             width: parent.width - x - (edit.visible ? 56 : 18)
                             spacing: 2

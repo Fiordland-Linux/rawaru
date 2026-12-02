@@ -10,9 +10,9 @@ Item {
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0.0; color: "#0B1A2A" }
-            GradientStop { position: 0.55; color: "#0E1A24" }
-            GradientStop { position: 1.0; color: "#070B10" }
+            GradientStop { position: 0.0; color: "#161718" }
+            GradientStop { position: 0.55; color: "#131415" }
+            GradientStop { position: 1.0; color: "#0B0C0D" }
         }
     }
 

@@ -313,7 +313,7 @@ C.ApplicationWindow {
                 }
                 Txt {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "fiordland"
+                    text: "Fiordland"
                     role: Theme.titleL
                     emphasized: true
                     font.letterSpacing: -0.4
@@ -371,9 +371,8 @@ C.ApplicationWindow {
                                 width: 26
                                 height: 26
                                 radius: 13
-                                visible: !nav.current
-                                color: nav.done ? Theme.primary : "transparent"
-                                border.width: nav.done ? 0 : 1.5
+                                color: nav.done || nav.current ? Theme.primary : "transparent"
+                                border.width: nav.done || nav.current ? 0 : 1.5
                                 border.color: Theme.outline
                                 Icon {
                                     anchors.centerIn: parent
@@ -388,15 +387,8 @@ C.ApplicationWindow {
                                     visible: !nav.done
                                     text: nav.num
                                     role: Theme.labelM
-                                    color: Theme.inkSurfaceVariant
+                                    color: nav.current ? Theme.inkPrimary : Theme.inkSurfaceVariant
                                 }
-                            }
-                            Icon {
-                                anchors.centerIn: parent
-                                visible: nav.current
-                                name: nav.modelData.icon
-                                fill: 1
-                                color: Theme.inkSecondaryContainer
                             }
                         }
                         Txt {
