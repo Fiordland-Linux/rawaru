@@ -32,6 +32,7 @@ def main():
     engine = build(backend)
     if not engine.rootObjects():
         sys.exit(1)
+    backend.watchFrames(engine.rootObjects()[0])
     sys.exit(app.exec())
 
 

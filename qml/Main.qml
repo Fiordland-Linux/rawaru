@@ -17,7 +17,7 @@ C.ApplicationWindow {
     font.family: Theme.font
 
     readonly property bool softwareGfx: shell.GraphicsInfo.api === GraphicsInfo.Software
-    readonly property bool lowEndUi: backend.lowEndForced >= 0 ? backend.lowEndForced === 1 : (backend.lowEnd || softwareGfx)
+    readonly property bool lowEndUi: backend.lowEndForced >= 0 ? backend.lowEndForced === 1 : (backend.lowEnd || softwareGfx || backend.slowGfx)
 
     Binding { target: Theme; property: "lowEnd"; value: win.lowEndUi }
     Binding { target: Motion; property: "reduced"; value: win.lowEndUi }
@@ -258,6 +258,7 @@ C.ApplicationWindow {
     Backdrop {
         anchors.fill: parent
         source: win.backend.wallpaper
+        softSource: win.backend.softWallpaper(Theme.surface.toString(), Theme.lowEnd ? 24 : 48)
         blur: win.step > 0 ? 1 : 0
     }
 

@@ -363,3 +363,42 @@ def test_other_dash_ssids_still_reach_nmcli(be, shim, ssid):
     join(be, ssid, "dummy-secret")
     joins = [c["argv"] for c in calls() if "connect" in c["argv"] and c["argv"][0] == "nmcli"]
     assert joins and joins[0][joins[0].index("connect") + 1] == ssid
+
+
+def test_slow_frames_switch_to_low_end(monkeypatch, be):
+    b = be
+    seen = []
+    b.slowGfxChanged.connect(lambda: seen.append(b.slowGfx))
+    clock = [100.0]
+    monkeypatch.setattr(backend.time, "monotonic", lambda: clock[0])
+    for _ in range(backend.SLOW_FRAME_SAMPLES + 1):
+        clock[0] += 0.016
+        b._frame()
+    assert b.slowGfx is False
+    for _ in range(backend.SLOW_FRAME_SAMPLES + 1):
+        clock[0] += 0.08
+        b._frame()
+    assert b.slowGfx is True and seen == [True]
+
+
+def test_idle_gaps_are_not_slow_frames(monkeypatch, be):
+    b = be
+    clock = [100.0]
+    monkeypatch.setattr(backend.time, "monotonic", lambda: clock[0])
+    for _ in range(backend.SLOW_FRAME_SAMPLES * 3):
+        clock[0] += 2.0
+        b._frame()
+    assert b.slowGfx is False
+
+
+def test_soft_wallpaper_is_small_and_opaque(tmp_path, app):
+    from PySide6.QtGui import QColor, QImage
+    src = tmp_path / "w.png"
+    img = QImage(400, 200, QImage.Format_ARGB32)
+    img.fill(QColor("#4080c0"))
+    img.save(str(src))
+    out = backend.soft_wallpaper(str(src), "#1b1c1e", 48)
+    assert out.startswith("file://")
+    small = QImage(out[len("file://"):])
+    assert small.width() == 48 and not small.hasAlphaChannel()
+    assert backend.soft_wallpaper(str(tmp_path / "missing.png"), "#1b1c1e", 48) == ""
