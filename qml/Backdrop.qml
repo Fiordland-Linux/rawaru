@@ -4,15 +4,18 @@ Item {
     id: backdrop
 
     property string source
+    property string softSource
     property real blur: 0
     readonly property bool hasImage: sharp.status === Image.Ready
+    readonly property bool covered: hasImage && soft.status === Image.Ready && (blur <= 0 || blur >= 1)
 
     Rectangle {
         anchors.fill: parent
+        visible: !backdrop.covered
         gradient: Gradient {
-            GradientStop { position: 0.0; color: "#0B1A2A" }
-            GradientStop { position: 0.55; color: "#0E1A24" }
-            GradientStop { position: 1.0; color: "#070B10" }
+            GradientStop { position: 0.0; color: "#161718" }
+            GradientStop { position: 0.55; color: "#131415" }
+            GradientStop { position: 1.0; color: "#0B0C0D" }
         }
     }
 
@@ -39,21 +42,15 @@ Item {
     }
 
     Image {
+        id: soft
         anchors.fill: parent
-        source: backdrop.source
+        source: backdrop.softSource
         fillMode: Image.PreserveAspectCrop
-        sourceSize.width: Theme.lowEnd ? 24 : 48
         smooth: true
         mipmap: false
         asynchronous: true
         opacity: backdrop.blur
         visible: opacity > 0.01
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        color: Theme.surface
-        opacity: backdrop.blur * 0.38
     }
 
     Behavior on blur {

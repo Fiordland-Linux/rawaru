@@ -9,7 +9,7 @@ import threading
 import time
 import urllib.request
 
-from PySide6.QtCore import Property, QObject, QProcess, QTimer, Signal, Slot
+from PySide6.QtCore import Property, QObject, QProcess, Qt, QTimer, Signal, Slot
 
 import checks
 import desktops
@@ -19,6 +19,10 @@ BOOTMNT = checks.BOOTMNT
 MIN_SIZE = 20 * 1000**3
 LOCAL_REPO = "/opt/fiordland/repo"
 LOW_RAM_KB = 3_400_000
+SOFT_TINT = 0.38
+SLOW_FRAME_GAP = 0.25
+SLOW_FRAME_SAMPLES = 24
+SLOW_FRAME_MEDIAN = 0.045
 SOFTWARE_GL = ("llvmpipe", "softpipe", "swrast", "software rasterizer", "lavapipe")
 
 
@@ -144,6 +148,31 @@ def gl_renderer():
         name = ctx.functions().glGetString(0x1F01)
         ctx.doneCurrent()
         return str(name or "")
+    except Exception:
+        return ""
+
+
+def soft_wallpaper(path, tint, width):
+    if not path or not os.path.isfile(path):
+        return ""
+    try:
+        from PySide6.QtCore import QStandardPaths
+        from PySide6.QtGui import QColor, QImage, QPainter
+        img = QImage(path)
+        if img.isNull():
+            return ""
+        small = img.scaledToWidth(max(8, width), Qt.SmoothTransformation).convertToFormat(QImage.Format_RGB32)
+        p = QPainter(small)
+        c = QColor(tint)
+        c.setAlphaF(SOFT_TINT)
+        p.fillRect(small.rect(), c)
+        p.end()
+        out_dir = os.path.join(QStandardPaths.writableLocation(QStandardPaths.TempLocation), f"rawaru-{os.getuid()}")
+        os.makedirs(out_dir, mode=0o700, exist_ok=True)
+        out = os.path.join(out_dir, f"soft-{QColor(tint).name()[1:]}-{width}.png")
+        if not small.save(out, "PNG"):
+            return ""
+        return "file://" + out
     except Exception:
         return ""
 
@@ -324,6 +353,7 @@ class Backend(QObject):
     probed = Signal(str, "QVariantMap")
     editorClosed = Signal()
     optionsChanged = Signal()
+    slowGfxChanged = Signal()
     onlineChanged = Signal()
     wifiChanged = Signal()
     wifiConnected = Signal(bool, str)
@@ -347,6 +377,10 @@ class Backend(QObject):
         self._done = False
         self._log = []
         self._low_end = detect_low_end()
+        self._slow_gfx = False
+        self._frames = []
+        self._last_frame = 0.0
+        self._soft = {}
         self._fiord_kernel = False
         self._crest_greeter = False
         self._online = dry_run and os.environ.get("RAWARU_FAKE_OFFLINE") != "1"
@@ -569,6 +603,33 @@ class Backend(QObject):
             if p and os.path.isfile(p):
                 return "file://" + os.path.abspath(p)
         return ""
+
+    @Slot(str, int, result=str)
+    def softWallpaper(self, tint, width):
+        key = (tint, width)
+        if key not in self._soft:
+            self._soft[key] = soft_wallpaper(self.wallpaper[len("file://"):], tint, width)
+        return self._soft[key]
+
+    @Property(bool, notify=slowGfxChanged)
+    def slowGfx(self):
+        return self._slow_gfx
+
+    def watchFrames(self, window):
+        window.frameSwapped.connect(self._frame, Qt.DirectConnection)
+
+    def _frame(self):
+        now = time.monotonic()
+        gap, self._last_frame = now - self._last_frame, now
+        if self._slow_gfx or gap > SLOW_FRAME_GAP:
+            return
+        self._frames.append(gap)
+        if len(self._frames) < SLOW_FRAME_SAMPLES:
+            return
+        frames, self._frames = sorted(self._frames), []
+        if frames[len(frames) // 2] > SLOW_FRAME_MEDIAN:
+            self._slow_gfx = True
+            self.slowGfxChanged.emit()
 
     @Property(bool, notify=optionsChanged)
     def fiordKernel(self):

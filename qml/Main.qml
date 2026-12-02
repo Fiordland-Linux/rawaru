@@ -17,7 +17,7 @@ C.ApplicationWindow {
     font.family: Theme.font
 
     readonly property bool softwareGfx: shell.GraphicsInfo.api === GraphicsInfo.Software
-    readonly property bool lowEndUi: backend.lowEndForced >= 0 ? backend.lowEndForced === 1 : (backend.lowEnd || softwareGfx)
+    readonly property bool lowEndUi: backend.lowEndForced >= 0 ? backend.lowEndForced === 1 : (backend.lowEnd || softwareGfx || backend.slowGfx)
 
     Binding { target: Theme; property: "lowEnd"; value: win.lowEndUi }
     Binding { target: Motion; property: "reduced"; value: win.lowEndUi }
@@ -258,6 +258,7 @@ C.ApplicationWindow {
     Backdrop {
         anchors.fill: parent
         source: win.backend.wallpaper
+        softSource: win.backend.softWallpaper(Theme.surface.toString(), Theme.lowEnd ? 24 : 48)
         blur: win.step > 0 ? 1 : 0
     }
 
@@ -313,7 +314,7 @@ C.ApplicationWindow {
                 }
                 Txt {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "fiordland"
+                    text: "Fiordland"
                     role: Theme.titleL
                     emphasized: true
                     font.letterSpacing: -0.4
@@ -371,9 +372,8 @@ C.ApplicationWindow {
                                 width: 26
                                 height: 26
                                 radius: 13
-                                visible: !nav.current
-                                color: nav.done ? Theme.primary : "transparent"
-                                border.width: nav.done ? 0 : 1.5
+                                color: nav.done || nav.current ? Theme.primary : "transparent"
+                                border.width: nav.done || nav.current ? 0 : 1.5
                                 border.color: Theme.outline
                                 Icon {
                                     anchors.centerIn: parent
@@ -388,15 +388,8 @@ C.ApplicationWindow {
                                     visible: !nav.done
                                     text: nav.num
                                     role: Theme.labelM
-                                    color: Theme.inkSurfaceVariant
+                                    color: nav.current ? Theme.inkPrimary : Theme.inkSurfaceVariant
                                 }
-                            }
-                            Icon {
-                                anchors.centerIn: parent
-                                visible: nav.current
-                                name: nav.modelData.icon
-                                fill: 1
-                                color: Theme.inkSecondaryContainer
                             }
                         }
                         Txt {

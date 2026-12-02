@@ -1,22 +1,16 @@
 import QtQuick
 
-ExpressiveShape {
+Image {
     id: logo
 
     property int size: 36
 
     width: size
     height: size
-    lobes: 4
-    depth: 0.12
-    spin: 45
-    color: Theme.primary
-
-    Icon {
-        anchors.centerIn: parent
-        name: "landscape"
-        size: Math.round(logo.size * 0.56)
-        fill: 1
-        color: Theme.inkPrimary
-    }
+    source: Qt.resolvedUrl("fiordland.svg")
+    sourceSize.width: size * 2
+    sourceSize.height: size * 2
+    fillMode: Image.PreserveAspectFit
+    smooth: true
+    mipmap: true
 }

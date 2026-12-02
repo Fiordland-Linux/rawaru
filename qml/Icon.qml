@@ -8,9 +8,12 @@ Text {
     property int size: 24
     property int weight: 400
 
-    width: size
-    height: size
-    text: Theme.hasSymbols ? name : ""
+    width: shown ? size : 0
+    height: shown ? size : 0
+    readonly property bool shown: ["check", "expand_more", "expand_less", "search", "lock", "lock_reset", "visibility", "visibility_off", "error", "close", "edit"].indexOf(name) >= 0
+
+    visible: shown
+    text: Theme.hasSymbols && shown ? name : ""
     color: Theme.inkSurfaceVariant
     font.family: Theme.symbols
     font.pixelSize: size

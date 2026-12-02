@@ -7,7 +7,7 @@ StepPage {
 
     index: 4
     overline: "Step 4 of 5"
-    title: "pick a desktop"
+    title: "Pick a desktop"
     subtitle: "You can add others later with tawaki."
 
     readonly property var list: app.backend.desktops.filter(d => (d.kind === "wm") === app.wmTab)

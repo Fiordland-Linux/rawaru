@@ -3,6 +3,6 @@ Type=Application
 Name=Install Fiordland
 Comment=Install Fiordland Linux on this computer
 Exec=rawaru
-Icon=system-software-install
+Icon=rawaru
 Terminal=false
 Categories=System;

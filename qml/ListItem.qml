@@ -50,7 +50,7 @@ Item {
     Item {
         id: lead
         x: 16
-        width: item.leading === "" ? 0 : 24
+        width: item.leading === "" || item.leading === "icon" ? 0 : 24
         height: 24
         anchors.verticalCenter: parent.verticalCenter
         RadioMark {
@@ -78,7 +78,7 @@ Item {
     Column {
         id: col
         anchors.left: lead.right
-        anchors.leftMargin: item.leading === "" ? 0 : 16
+        anchors.leftMargin: item.leading === "" || item.leading === "icon" ? 0 : 16
         anchors.right: trail.left
         anchors.rightMargin: trail.width > 0 ? 12 : 16
         anchors.verticalCenter: parent.verticalCenter
