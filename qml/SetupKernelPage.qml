@@ -82,7 +82,7 @@ StepPage {
 
         Flow {
             id: grid
-            width: parent.width
+            width: scroll.width - 14
             spacing: 12
             Repeater {
                 model: page.kernels

@@ -34,7 +34,7 @@ StepPage {
 
         Column {
             id: col
-            width: parent.width
+            width: parent.width - 14
             spacing: 16
 
             Notice {
