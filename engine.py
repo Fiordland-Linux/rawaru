@@ -684,6 +684,8 @@ def configure(cfg, root, uefi):
         chroot("sed", "-i", f"s/^MODULES=.*/MODULES=({' '.join(GPU['modules'])})/", "/etc/mkinitcpio.conf")
     chroot("mkinitcpio", "-P")
     bootloader(cfg, root, uefi)
+    chroot("ldconfig", check=False)
+    chroot("/usr/lib/systemd/systemd-update-done", check=False)
 
 
 def set_channel():
@@ -758,7 +760,11 @@ def login_manager(d, user, autologin):
     dm = d["dm"]
     session = d["session"]
     if dm == "sddm":
-        conf = "[Theme]\nCurrent=breeze\n" if d["id"] == "plasma" else ""
+        conf = ""
+        if d["id"] == "plasma":
+            conf = ("[General]\nDisplayServer=wayland\nGreeterEnvironment=QT_WAYLAND_SHELL_INTEGRATION=layer-shell\n\n"
+                    "[Wayland]\nCompositorCommand=kwin_wayland --drm --no-lockscreen --no-global-shortcuts --locale1\n\n"
+                    "[Theme]\nCurrent=breeze\n")
         if autologin:
             conf += f"\n[Autologin]\nUser={user}\nSession={session}.desktop\n"
         write("/etc/sddm.conf.d/10-fiordland.conf", conf or "[General]\n")
