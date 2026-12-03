@@ -1,4 +1,3 @@
-import getpass
 import json
 import os
 import stat
@@ -242,12 +241,13 @@ def test_installed_keys_notices_the_quadra_script(bin):
 
 @pytest.fixture
 def installer(bin, tmp_path, monkeypatch):
-    monkeypatch.setattr(setuplib, "SUDOERS_FILE", str(tmp_path / "sudoers"))
+    monkeypatch.setattr(setuplib, "TERMINALS", (("faketerm", ["-e"]),))
+    script(bin / "faketerm", 'echo "faketerm $*" >> "$FAKE_LOG"\nshift\nexec "$@"\n')
     script(bin / "pacman", 'echo "pacman $*" >> "$FAKE_LOG"\ncase "$*" in *broken*) exit 1;; esac\n')
     script(bin / "flatpak", 'echo "flatpak $*" >> "$FAKE_LOG"\ncase "$*" in *Bad*) exit 1;; esac\n')
-    script(bin / "runuser", 'echo "runuser $*" >> "$FAKE_LOG"\nshift 3\nexec "$@"\n')
-    script(bin / "tawaki", 'echo "tawaki $*" >> "$FAKE_LOG"\n[ -f "$SUDOERS_CHECK" ] || exit 9\ncase "$*" in *badaur*) exit 1;; esac\n')
-    monkeypatch.setenv("SUDOERS_CHECK", str(tmp_path / "sudoers"))
+    script(bin / "tawaki", 'echo "tawaki $*" >> "$FAKE_LOG"\nfor p; do case "$p" in -*|install|aur|badaur) ;; *) touch "$FAKE_DB/$p";; esac; done\n')
+    (tmp_path / "db").mkdir()
+    monkeypatch.setenv("FAKE_DB", str(tmp_path / "db"))
     return tmp_path
 
 
@@ -255,9 +255,10 @@ def pick(source, pkg):
     return {"source": source, "pkg": pkg, "name": pkg}
 
 
-def run_install(picks, user=None):
+def run_install(picks):
     states, lines = {}, []
-    res = setuplib.install_picks(picks, lambda k, s: states.__setitem__(k, s), lines.append, user=user or getpass.getuser())
+    db = os.environ.get("FAKE_DB", "")
+    res = setuplib.install_picks(picks, lambda k, s: states.__setitem__(k, s), lines.append, installed_fn=lambda p: os.path.exists(os.path.join(db, p)))
     return res, states, lines
 
 
@@ -280,20 +281,28 @@ def test_install_flatpak_is_system_wide(installer):
     assert res["flatpak:com.heroicgameslauncher.hgl"]["ok"] and not res["flatpak:com.Bad.App"]["ok"]
 
 
-def test_install_aur_goes_through_tawaki_and_cleans_up_sudoers(installer):
+def test_install_aur_runs_tawaki_in_a_terminal_without_root(installer):
     res, states, lines = run_install([pick("aur", "visual-studio-code-bin"), pick("aur", "badaur")])
     log = calls(installer)
-    assert any(l.startswith("pkexec /bin/bash -c") for l in log)
-    assert any(l.endswith("tawaki install --from aur --yes visual-studio-code-bin") for l in log)
+    assert any(l.startswith("faketerm -e /bin/bash -c") for l in log)
+    assert "tawaki install --from aur visual-studio-code-bin badaur" in log
+    assert not any("pkexec" in l or "sudoers" in l for l in log)
     assert res["aur:visual-studio-code-bin"]["ok"] and not res["aur:badaur"]["ok"]
-    assert not (installer / "sudoers").exists()
-    assert not any(l.startswith("RAWARU-") for l in lines)
 
 
-def test_install_aur_needs_a_valid_user(installer):
-    res, states, lines = run_install([pick("aur", "foo")], user="Bad User")
+def test_install_aur_rejects_odd_names(installer):
+    with pytest.raises(ValueError):
+        run_install([pick("aur", "foo;rm")])
+    with pytest.raises(ValueError):
+        setuplib.aur_cmd(["-rf"])
+    assert not any(l.startswith("faketerm") for l in calls(installer))
+
+
+def test_install_aur_without_a_terminal(installer, monkeypatch):
+    monkeypatch.setattr(setuplib, "TERMINALS", (("no-such-term-here", []),))
+    res, states, lines = run_install([pick("aur", "foo")])
     assert res["aur:foo"]["ok"] is False
-    assert any("user" in l for l in lines)
+    assert any("terminal" in l for l in lines)
 
 
 def test_install_script_source_matches_the_installer(installer, bin):

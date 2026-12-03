@@ -19,24 +19,23 @@ USER_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
 SOURCES = ("fiordland", "arch", "cachyos")
 EAC_KERNEL = "cachyos-eac"
 KERNEL_USE = "/usr/lib/fiordland/kernel"
-SUDOERS_FILE = "/etc/sudoers.d/99-rawaru-setup"
 SCRIPT_BINS = {"quadra": ("quadra", "org.quadrahq.Quadra")}
 
 AUR_SCRIPT = r'''
-u=$1; f=$2; shift 2
-h=$(getent passwd "$u" | cut -d: -f6)
-[ -n "$h" ] || { echo "no home directory for $u"; exit 1; }
-printf '%s ALL=(root) NOPASSWD: /usr/bin/pacman\n' "$u" > "$f" || exit 1
-chmod 440 "$f"
-trap 'rm -f "$f"' EXIT
-for p in "$@"; do
-  if runuser -u "$u" -- env "HOME=$h" "USER=$u" tawaki install --from aur --yes "$p"; then
-    echo "RAWARU-OK $p"
-  else
-    echo "RAWARU-FAIL $p"
-  fi
-done
+tawaki install --from aur "$@"
+echo
+read -rp "Press Enter to close this window. " _
 '''
+TERMINALS = (
+    ("konsole", ["--nofork", "-e"]),
+    ("kitty", []),
+    ("alacritty", ["-e"]),
+    ("foot", []),
+    ("gnome-terminal", ["--wait", "--"]),
+    ("ptyxis", ["--"]),
+    ("xterm", ["-e"]),
+)
+PKG_RE = re.compile(r"^[a-z0-9@_+][a-z0-9@._+-]{0,127}$")
 
 
 def config_path(env=None):
@@ -251,17 +250,33 @@ def installed_keys(run=capture):
     return keys
 
 
-def aur_cmd(user, pkgs, sudoers=None):
-    if not USER_RE.match(user or ""):
-        raise ValueError("Not a user name")
-    return ["pkexec", "/bin/bash", "-c", AUR_SCRIPT, "rawaru-aur", user, sudoers or SUDOERS_FILE, *pkgs]
+def terminal(which=shutil.which):
+    for name, args in TERMINALS:
+        path = which(name)
+        if path:
+            return [path, *args]
+    return None
+
+
+def aur_cmd(pkgs, which=shutil.which):
+    if not pkgs or not all(PKG_RE.match(p) for p in pkgs):
+        raise ValueError("Not a package name")
+    term = terminal(which)
+    if not term:
+        raise LookupError("No terminal app found")
+    return [*term, "/bin/bash", "-c", AUR_SCRIPT, "rawaru-aur", *pkgs]
+
+
+def is_installed(pkg, run=capture):
+    return run(["pacman", "-Q", "--", pkg])[0] == 0
 
 
 def current_user():
     return os.environ.get("USER") or os.environ.get("LOGNAME") or ""
 
 
-def install_picks(picks, on_state, on_line, user=None, stream_fn=stream):
+def install_picks(picks, on_state, on_line, stream_fn=stream, installed_fn=None):
+    installed_fn = installed_fn or is_installed
     picks = apps.clean_picks(picks)
     plan = apps.plan(picks)
     results = {}
@@ -300,22 +315,17 @@ def install_picks(picks, on_state, on_line, user=None, stream_fn=stream):
     if plan["aur"]:
         for p in plan["aur"]:
             start(p)
-        marks = {}
-
-        def line(s):
-            m = re.match(r"^RAWARU-(OK|FAIL) (\S+)$", s)
-            if m:
-                marks[m.group(2)] = m.group(1) == "OK"
-            else:
-                on_line(s)
+        names = [p["pkg"] for p in plan["aur"]]
         try:
-            cmd = aur_cmd(user or current_user(), [p["pkg"] for p in plan["aur"]])
-            stream_fn(cmd, line, timeout=7200)
+            on_line("Building " + ", ".join(names) + " in a terminal window. kea checks each package and sudo asks for your password there.")
+            stream_fn(aur_cmd(names), on_line, timeout=7200)
         except ValueError:
-            on_line("Could not tell which user to build the AUR packages as")
+            on_line("Skipped AUR packages with unexpected names")
+        except LookupError:
+            on_line("No terminal app found to build AUR packages in")
         for p in plan["aur"]:
-            ok = marks.get(p["pkg"], False)
-            done(p, ok, "" if ok else "tawaki could not build it")
+            ok = installed_fn(p["pkg"])
+            done(p, ok, "" if ok else "tawaki did not install it")
     for p in plan["script"]:
         start(p)
         ok = run(["bash", "-c", apps.SCRIPTS[p["pkg"]]], timeout=1800) == 0
