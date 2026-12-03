@@ -745,7 +745,9 @@ class Backend(QObject):
                 tz = ""
             if tz in self._timezones and tz != "UTC":
                 self.timezoneGuessed.emit(tz)
-        if not self._dry:
+        if self._dry:
+            self.timezoneGuessed.emit("Pacific/Auckland")
+        else:
             threading.Thread(target=work, daemon=True).start()
 
     @Slot(str)

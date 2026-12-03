@@ -24,7 +24,7 @@ C.ApplicationWindow {
 
     property int step: 0
     property string sysLocale: "en_US.UTF-8"
-    property string timezone: "UTC"
+    property string timezone: ""
     property string keymap: "us"
     property string disk: backend.disks.length === 1 && backend.disks[0].big ? backend.disks[0].path : ""
     property bool understood: false
@@ -229,7 +229,7 @@ C.ApplicationWindow {
     Connections {
         target: win.backend
         function onOptionsChanged() { if (win.kernel === "fiord" && !win.backend.fiordKernel) win.kernel = "arch" }
-        function onTimezoneGuessed(tz) { if (win.timezone === "UTC" && win.step <= 5) win.timezone = tz }
+        function onTimezoneGuessed(tz) { if (win.timezone === "" && win.step <= 5) win.timezone = tz }
         function onProbed(d, res) {
             if (d !== win.disk) return
             win.probe = res
