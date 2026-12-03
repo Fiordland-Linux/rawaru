@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Fiordland Setup
+Comment=Install apps, pick a kernel and get started with Fiordland
+Exec=rawaru --setup
+Icon=rawaru
+Terminal=false
+Categories=System;Settings;
+Keywords=welcome;setup;apps;kernel;gaming;fortnite;
+StartupWMClass=rawaru-setup

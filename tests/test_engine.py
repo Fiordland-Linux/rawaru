@@ -412,3 +412,8 @@ def test_set_channel_skips_old_base(monkeypatch, tmp_path):
     monkeypatch.setattr(engine, "CHANNEL", {"name": "rolling", "server": engine.STABLE_SERVER})
     engine.set_channel()
     assert ran == []
+
+
+def test_installed_system_keeps_fiordland_setup():
+    assert "rawaru-setup" in engine.PACKAGES
+    assert "rawaru" not in engine.PACKAGES

@@ -2,32 +2,70 @@
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-
-from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QGuiApplication, QIcon
-from PySide6.QtQml import QQmlApplicationEngine
-from PySide6.QtQuickControls2 import QQuickStyle
-
-from backend import HERE, Backend
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 
 
-def build(backend):
-    engine = QQmlApplicationEngine()
-    engine.setInitialProperties({"backend": backend})
-    engine.load(QUrl.fromLocalFile(os.path.join(HERE, "qml", "Main.qml")))
-    return engine
+def qt_app(name, display):
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QGuiApplication, QIcon
+    from PySide6.QtQuickControls2 import QQuickStyle
 
-
-def main():
-    dry = "--dry-run" in sys.argv or os.environ.get("RAWARU_DRY") == "1"
     QGuiApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     QQuickStyle.setStyle("Basic")
     app = QGuiApplication(sys.argv)
-    app.setApplicationName("rawaru")
-    app.setApplicationDisplayName("Install Fiordland")
-    app.setDesktopFileName("rawaru")
+    app.setApplicationName(name)
+    app.setApplicationDisplayName(display)
+    app.setDesktopFileName(name)
     app.setWindowIcon(QIcon.fromTheme("rawaru", QIcon(os.path.join(HERE, "qml", "fiordland.svg"))))
+    return app
+
+
+def load(main, backend):
+    from PySide6.QtCore import QUrl
+    from PySide6.QtQml import QQmlApplicationEngine
+
+    engine = QQmlApplicationEngine()
+    engine.setInitialProperties({"backend": backend})
+    engine.load(QUrl.fromLocalFile(os.path.join(HERE, "qml", main)))
+    return engine
+
+
+def build(backend):
+    return load("Main.qml", backend)
+
+
+def build_setup(backend):
+    return load("SetupMain.qml", backend)
+
+
+def run_setup(argv, env=None):
+    import setuplib
+
+    env = os.environ if env is None else env
+    dry = "--dry-run" in argv or env.get("RAWARU_DRY") == "1"
+    if os.geteuid() == 0:
+        print("Fiordland Setup runs as your normal user, not as root", file=sys.stderr)
+        return 1
+    if "--autostart" in argv and not setuplib.should_autostart():
+        return 0
+    app = qt_app("rawaru-setup", "Fiordland Setup")
+    from setupbackend import SetupBackend
+
+    backend = SetupBackend(dry_run=dry)
+    engine = build_setup(backend)
+    if not engine.rootObjects():
+        return 1
+    return app.exec()
+
+
+def main():
+    if "--setup" in sys.argv:
+        sys.exit(run_setup(sys.argv[1:]))
+    from backend import Backend
+
+    dry = "--dry-run" in sys.argv or os.environ.get("RAWARU_DRY") == "1"
+    app = qt_app("rawaru", "Install Fiordland")
     backend = Backend(dry_run=dry)
     engine = build(backend)
     if not engine.rootObjects():

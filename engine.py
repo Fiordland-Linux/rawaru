@@ -25,7 +25,7 @@ PACKAGES = [
     "snapper", "snap-pac", "pacman-contrib", "power-profiles-daemon", "sof-firmware", "alsa-firmware", "reflector",
     "cups", "cups-filters", "cups-pk-helper", "ghostscript", "avahi", "nss-mdns", "ufw", "fwupd",
     "ntfs-3g", "exfatprogs", "udisks2", "pkgfile", "unzip", "zip", "7zip",
-    "grub", "grub-btrfs", "inotify-tools", "os-prober", "openssh",
+    "grub", "grub-btrfs", "inotify-tools", "os-prober", "openssh", "rawaru-setup",
 ]
 
 SERVICES = [

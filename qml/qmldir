@@ -1,6 +1,8 @@
 singleton Theme 1.0 Theme.qml
 singleton Motion 1.0 Motion.qml
 AccountPage 1.0 AccountPage.qml
+AppBrowser 1.0 AppBrowser.qml
+AppIcon 1.0 AppIcon.qml
 AppsPage 1.0 AppsPage.qml
 Backdrop 1.0 Backdrop.qml
 Card 1.0 Card.qml
@@ -33,3 +35,10 @@ TextField 1.0 TextField.qml
 Txt 1.0 Txt.qml
 Welcome 1.0 Welcome.qml
 WifiDialog 1.0 WifiDialog.qml
+Notice 1.0 Notice.qml
+SetupAppsPage 1.0 SetupAppsPage.qml
+SetupDesktopPage 1.0 SetupDesktopPage.qml
+SetupGamingPage 1.0 SetupGamingPage.qml
+SetupKernelPage 1.0 SetupKernelPage.qml
+SetupMain 1.0 SetupMain.qml
+SetupWelcomePage 1.0 SetupWelcomePage.qml
