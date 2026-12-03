@@ -56,18 +56,23 @@ SCENES = [
     ("09-desktop", "username = 'aroha'; hostname = 'fiordland'; password2 = 'correct horse'; step = 4"),
     ("10-desktop-wm", "wmTab = true; pickDesktop(desktopInfo('hyprland'))"),
     ("11-desktop-lowend", "wmTab = false; desktopTouched = false; setLowEnd(true)"),
-    ("12-summary", "setLowEnd(false); step = 5"),
-    ("13-summary-crest", "pickDesktop(desktopInfo('hyprland')); greeter = 'crest'; kernel = 'fiord'"),
-    ("14-confirm", "next()"),
-    ("15-progress", "closePopups(); step = 6"),
-    ("16-progress-log", "logOpen = true"),
-    ("17-done", "logOpen = false; failed = false; step = 7"),
-    ("18-failed", "failed = true; errorText = 'Could not download packages. Check the network cable or Wi-Fi and try again.';"
+    ("12-apps", "setLowEnd(false); step = 5"),
+    ("13-apps-dev", "appsPage.section = 'dev'"),
+    ("14-apps-picked", "appsPage.section = 'recommended'; togglePick(backend.apps[0]); togglePick(backend.apps[1]);"
+                       " for (const k of ['discord', 'ghostty', 'steam', 'vlc']) togglePick(backend.apps.find(a => a.key === k))"),
+    ("15-apps-search", "appsPage.setQuery('spotify')"),
+    ("16-summary", "appsPage.setQuery(''); step = 6"),
+    ("17-summary-crest", "pickDesktop(desktopInfo('hyprland')); greeter = 'crest'; kernel = 'fiord'"),
+    ("18-confirm", "next()"),
+    ("19-progress", "closePopups(); step = 7"),
+    ("20-progress-log", "logOpen = true"),
+    ("21-done", "logOpen = false; failed = false; step = 8"),
+    ("22-failed", "failed = true; errorText = 'Could not download packages. Check the network cable or Wi-Fi and try again.';"
                   " errorDetail = 'error: failed retrieving file mesa-1:25.2.7-1 from mirror : Connection timed out\n"
-                  "error: failed to commit transaction (failed to retrieve some files)'; step = 7"),
-    ("19-wifi", "failed = false; step = 0; begin()"),
-    ("20-wifi-password", "network.picked = 'kea-house'; network.pickedSecure = true"),
-    ("21-wifi-wrong", "network.err = 'Wrong password, try again'"),
+                  "error: failed to commit transaction (failed to retrieve some files)'; step = 8"),
+    ("23-wifi", "failed = false; step = 0; begin()"),
+    ("24-wifi-password", "network.picked = 'kea-house'; network.pickedSecure = true"),
+    ("25-wifi-wrong", "network.err = 'Wrong password, try again'"),
 ]
 
 
@@ -116,11 +121,11 @@ def main():
     context = engine.contextForObject(win)
     for name, script in SCENES:
         keep = not only or name in only
-        if name == "15-progress":
+        if name == "19-progress":
             backend._line('{"progress": 0.52, "status": "Installing packages"}')
             for line in LOG:
                 backend._line(line)
-        if name == "19-wifi":
+        if name == "23-wifi":
             backend._online = False
             backend.onlineChanged.emit()
         expr = QQmlExpression(context, win, script)

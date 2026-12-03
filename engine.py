@@ -8,6 +8,7 @@ import sys
 import tempfile
 import time
 
+import apps
 import checks
 import desktops
 import disks
@@ -110,12 +111,17 @@ def status(msg, progress=None):
         emit(status=msg, progress=round(progress, 4))
 
 
-def run(cmd, inp=None, check=True):
+def run(cmd, inp=None, check=True, timeout=None):
     log("$ " + " ".join(cmd))
     if DRY:
         time.sleep(0.05)
         return ""
-    p = subprocess.run(cmd, input=inp, capture_output=True, text=True)
+    try:
+        p = subprocess.run(cmd, input=inp, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        if check:
+            raise CommandFailed(f"{cmd[0]} took too long", [])
+        return ""
     for line in (p.stdout + p.stderr).splitlines():
         if line.strip():
             log(line)
@@ -125,8 +131,8 @@ def run(cmd, inp=None, check=True):
     return p.stdout
 
 
-def chroot(*cmd, inp=None, check=True):
-    return run(["arch-chroot", MNT, *cmd], inp=inp, check=check)
+def chroot(*cmd, inp=None, check=True, timeout=None):
+    return run(["arch-chroot", MNT, *cmd], inp=inp, check=check, timeout=timeout)
 
 
 def write(path, text, mode=0o644):
@@ -675,6 +681,7 @@ def configure(cfg, root, uefi):
     chroot("flatpak", "remote-add", "--if-not-exists", "flathub",
            "https://dl.flathub.org/repo/flathub.flatpakrepo", check=False)
     chroot("flatpak", "update", "--appstream", "--system", "--noninteractive", check=False)
+    install_apps(cfg.get("apps") or [], user)
 
     status("Building the boot image", 0.92)
     kms = "" if GPU["nvidia"] else " kms"
@@ -686,6 +693,60 @@ def configure(cfg, root, uefi):
     bootloader(cfg, root, uefi)
     chroot("ldconfig", check=False)
     chroot("/usr/lib/systemd/systemd-update-done", check=False)
+
+
+APP_SUDOERS = "/etc/sudoers.d/99-rawaru-apps"
+
+
+def as_user(user, *cmd, timeout=None):
+    return chroot("runuser", "-u", user, "--", "env", f"HOME=/home/{user}", f"USER={user}",
+                  "XDG_RUNTIME_DIR=/tmp", *cmd, timeout=timeout)
+
+
+def install_apps(picks, user):
+    if not picks:
+        return []
+    plan = apps.plan(picks)
+    status("Installing your apps", 0.89)
+    failed = []
+    if plan["pacman"]:
+        try:
+            chroot("pacman", "-S", "--needed", "--noconfirm", *[p["pkg"] for p in plan["pacman"]], timeout=3600)
+        except CommandFailed:
+            for p in plan["pacman"]:
+                try:
+                    chroot("pacman", "-S", "--needed", "--noconfirm", p["pkg"], timeout=1800)
+                except CommandFailed:
+                    failed.append(p["name"])
+    for p in plan["flatpak"]:
+        try:
+            chroot("flatpak", "install", "--system", "--noninteractive", "-y", "flathub", p["pkg"], timeout=1800)
+        except CommandFailed:
+            failed.append(p["name"])
+    if plan["aur"]:
+        write(APP_SUDOERS, f"{user} ALL=(root) NOPASSWD: /usr/bin/pacman\n", 0o440)
+        try:
+            for p in plan["aur"]:
+                try:
+                    as_user(user, "tawaki", "install", "--from", "aur", "--yes", p["pkg"], timeout=3600)
+                except CommandFailed:
+                    failed.append(p["name"])
+        finally:
+            if not DRY:
+                try:
+                    os.unlink(MNT + APP_SUDOERS)
+                except OSError:
+                    pass
+            log(f"removed {APP_SUDOERS}")
+    for p in plan["script"]:
+        try:
+            as_user(user, "bash", "-c", apps.SCRIPTS[p["pkg"]], timeout=1800)
+        except CommandFailed:
+            failed.append(p["name"])
+    if failed:
+        log("could not install: " + ", ".join(failed))
+        emit(apps_failed=failed)
+    return failed
 
 
 def set_channel():

@@ -6,7 +6,7 @@ StepPage {
     id: page
 
     index: 4
-    overline: "Step 4 of 5"
+    overline: "Step 4 of 6"
     title: "Pick a desktop"
     subtitle: "You can add others later with tawaki."
 

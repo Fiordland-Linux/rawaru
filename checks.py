@@ -3,6 +3,7 @@ import re
 import stat
 import subprocess
 
+import apps
 import desktops
 
 BOOTMNT = "/run/archiso/bootmnt"
@@ -196,6 +197,10 @@ def validate_config(cfg):
     if not isinstance(disk_size, int) or isinstance(disk_size, bool) or disk_size < 0:
         raise ConfigError("Bad disk size")
     out["disk_size"] = disk_size
+    try:
+        out["apps"] = apps.clean_picks(cfg.get("apps"))
+    except ValueError as e:
+        raise ConfigError(str(e)) from None
     return out
 
 

@@ -7,7 +7,7 @@ StepPage {
 
     required property var logModel
 
-    index: 6
+    index: 7
     showHeader: false
 
     readonly property real value: app.backend.progress

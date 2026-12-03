@@ -59,12 +59,15 @@ C.ApplicationWindow {
     property string errorText: ""
     property string errorDetail: ""
     property bool logOpen: false
+    property var picks: []
+    property alias appsPage: appsPageItem
 
     readonly property var steps: [
         { label: "Region", icon: "language" },
         { label: "Disk", icon: "hard_drive" },
         { label: "Account", icon: "person" },
         { label: "Desktop", icon: "desktop_windows" },
+        { label: "Apps", icon: "apps" },
         { label: "Summary", icon: "checklist" },
         { label: "Install", icon: "download" }
     ]
@@ -172,7 +175,7 @@ C.ApplicationWindow {
         fiordSize = o.kind === "shrink" ? Math.max(o.min, Math.min(o.max, Math.round(o.partSize / 2e9) * 1e9)) : o.max
     }
     function go(n) {
-        if (n < 0 || n > 5 || step === 6) return
+        if (n < 0 || n > 6 || step === 7) return
         step = n
     }
     function begin() {
@@ -180,10 +183,15 @@ C.ApplicationWindow {
         else network.start(true)
     }
     function next() {
-        if (step < 1 || step > 5 || !canNext) return
-        if (step === 5 && !backend.online) { network.start(false); return }
-        if (step === 5) { confirm.open(); return }
+        if (step < 1 || step > 6 || !canNext) return
+        if (step === 6 && !backend.online) { network.start(false); return }
+        if (step === 6) { confirm.open(); return }
         step++
+    }
+    function picked(a) { return picks.some(p => p.source === a.source && p.pkg === a.pkg) }
+    function togglePick(a) {
+        if (picked(a)) picks = picks.filter(p => !(p.source === a.source && p.pkg === a.pkg))
+        else picks = picks.concat([{ source: a.source, pkg: a.pkg, name: a.name, icon: a.icon || "" }])
     }
     function openLanguage() { language.open() }
     function closePopups() { language.close(); confirm.close(); network.close() }
@@ -193,11 +201,11 @@ C.ApplicationWindow {
         errorDetail = ""
         logOpen = false
         logs.clear()
-        step = 6
+        step = 7
         backend.install({
             disk: disk, disk_size: diskInfo ? diskInfo.size : 0, locale: sysLocale, timezone: timezone, keymap: keymap,
             fullname: fullname, username: username, hostname: hostname, password: password, autologin: autologin,
-            kernel: kernel, desktop: desktop, shell: dots, mode: mode, shrink: opt ? opt.part : "",
+            kernel: kernel, desktop: desktop, shell: dots, apps: picks.map(a => ({ source: a.source, pkg: a.pkg, name: a.name })), mode: mode, shrink: opt ? opt.part : "",
             size: opt ? Math.round(fiordSize) : 0, root: mode === "manual" ? rootPart : "",
             esp: mode === "manual" && backend.uefi ? espPart : "", greeter: greeterOffered ? greeter : "", lowend: lowend,
             gaming: gaming && !lowend
@@ -229,7 +237,7 @@ C.ApplicationWindow {
     Connections {
         target: win.backend
         function onOptionsChanged() { if (win.kernel === "fiord" && !win.backend.fiordKernel) win.kernel = "arch" }
-        function onTimezoneGuessed(tz) { if (win.timezone === "" && win.step <= 5) win.timezone = tz }
+        function onTimezoneGuessed(tz) { if (win.timezone === "" && win.step <= 6) win.timezone = tz }
         function onProbed(d, res) {
             if (d !== win.disk) return
             win.probe = res
@@ -250,7 +258,7 @@ C.ApplicationWindow {
             win.failed = !ok
             win.errorText = err
             win.errorDetail = detail
-            win.step = 7
+            win.step = 8
         }
     }
     ListModel { id: logs }
@@ -327,7 +335,7 @@ C.ApplicationWindow {
                 y: 92
                 width: parent.width - 24
                 height: win.steps.length * 56
-                readonly property int current: Math.min(win.step, 6) - 1
+                readonly property int current: Math.min(win.step, 7) - 1
 
                 Rectangle {
                     id: indicator
@@ -352,7 +360,7 @@ C.ApplicationWindow {
                         readonly property int num: index + 1
                         readonly property bool current: navList.current === index
                         readonly property bool done: win.step > num && !current
-                        readonly property bool reachable: num <= 5 && win.step >= 1 && win.step <= 5 && num < win.step
+                        readonly property bool reachable: num <= 6 && win.step >= 1 && win.step <= 6 && num < win.step
                         y: index * 56
                         width: navList.width
                         height: 56
@@ -458,6 +466,7 @@ C.ApplicationWindow {
                 DiskPage { anchors.fill: parent; app: win }
                 AccountPage { anchors.fill: parent; app: win }
                 DesktopPage { anchors.fill: parent; app: win }
+                AppsPage { id: appsPageItem; anchors.fill: parent; app: win }
                 SummaryPage { anchors.fill: parent; app: win }
                 ProgressPage { anchors.fill: parent; app: win; logModel: logs }
                 DonePage { anchors.fill: parent; app: win }
@@ -465,7 +474,7 @@ C.ApplicationWindow {
 
             Item {
                 id: actions
-                visible: win.step >= 1 && win.step <= 5
+                visible: win.step >= 1 && win.step <= 6
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
@@ -501,9 +510,9 @@ C.ApplicationWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     size: 56
                     enabled: win.canNext
-                    danger: win.step === 5 && win.destructive
-                    text: win.step === 5 ? "Install" : "Continue"
-                    trailingIcon: win.step === 5 ? "download" : "arrow_forward"
+                    danger: win.step === 6 && win.destructive
+                    text: win.step === 6 ? "Install" : win.step === 5 && win.picks.length === 0 ? "Skip" : "Continue"
+                    trailingIcon: win.step === 6 ? "download" : "arrow_forward"
                     onClicked: win.next()
                 }
             }

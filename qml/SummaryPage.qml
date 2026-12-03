@@ -5,8 +5,8 @@ import QtQuick.Controls.Basic as C
 StepPage {
     id: page
 
-    index: 5
-    overline: "Step 5 of 5"
+    index: 6
+    overline: "Step 6 of 6"
     title: "Ready to install"
     subtitle: "Check everything below. Nothing has changed on your computer yet."
 
@@ -17,6 +17,7 @@ StepPage {
         { icon: "hard_drive", label: "Disk", value: app.diskSummary, step: 2, danger: app.mode === "erase" || app.mode === "manual" },
         { icon: "person", label: "Account", value: (app.fullname ? app.fullname + ", " : "") + app.username + "@" + app.hostname + (app.autologin ? ", automatic login" : ""), step: 3 },
         { icon: "desktop_windows", label: "Desktop", value: app.desktopSel ? app.desktopSel.name + (app.shellSel && app.shellSel.id !== "none" ? " with " + app.shellSel.name : "") : "", step: 4 },
+        { icon: "apps", label: "Apps", value: app.picks.length === 0 ? "None, you can add them later" : app.picks.map(p => p.name).join(", "), step: 5 },
         { icon: "developer_board", label: "Graphics", value: app.backend.graphics, step: -1 }
     ]
     readonly property var kernels: {

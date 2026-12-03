@@ -5,7 +5,7 @@ StepPage {
     id: page
 
     index: 3
-    overline: "Step 3 of 5"
+    overline: "Step 3 of 6"
     title: "Make your account"
     subtitle: "The user you log in as every day. It can run admin tasks with your password."
 

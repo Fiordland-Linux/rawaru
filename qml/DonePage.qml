@@ -4,7 +4,7 @@ import QtQuick.Controls.Basic as C
 StepPage {
     id: page
 
-    index: 7
+    index: 8
     showHeader: false
 
     readonly property bool failed: app.failed

@@ -6,7 +6,7 @@ StepPage {
     id: page
 
     index: 2
-    overline: "Step 2 of 5"
+    overline: "Step 2 of 6"
     title: "Choose a disk"
     subtitle: "Fiordland gets its own space. Nothing is written until you press Install."
 

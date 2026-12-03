@@ -5,7 +5,7 @@ StepPage {
     id: page
 
     index: 1
-    overline: "Step 1 of 5"
+    overline: "Step 1 of 6"
     title: "Where are you"
     subtitle: "Language, time zone and keyboard. All of these can be changed later."
 

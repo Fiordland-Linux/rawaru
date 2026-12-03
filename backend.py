@@ -11,6 +11,7 @@ import urllib.request
 
 from PySide6.QtCore import Property, QObject, QProcess, Qt, QTimer, Signal, Slot
 
+import apps
 import checks
 import desktops
 
@@ -357,6 +358,8 @@ class Backend(QObject):
     onlineChanged = Signal()
     wifiChanged = Signal()
     wifiConnected = Signal(bool, str)
+    appResults = Signal(str, "QVariantList")
+    failedAppsChanged = Signal()
 
     def __init__(self, dry_run=False):
         super().__init__()
@@ -390,6 +393,9 @@ class Backend(QObject):
         self._wifi = []
         self._scanning = False
         self._joining = False
+        self._pac_index = apps.PacmanIndex()
+        self._search_gen = 0
+        self._failed_apps = []
         self._net_timer = QTimer(self)
         self._net_timer.setInterval(4000)
         self._net_timer.timeout.connect(self.checkOnline)
@@ -582,6 +588,35 @@ class Backend(QObject):
     @Property("QVariantList", constant=True)
     def desktops(self):
         return desktops.catalogue()
+
+    @Property("QVariantList", constant=True)
+    def apps(self):
+        return apps.catalogue()
+
+    @Property("QVariantList", constant=True)
+    def appSections(self):
+        return apps.SECTIONS
+
+    @Property("QVariantList", notify=failedAppsChanged)
+    def failedApps(self):
+        return self._failed_apps
+
+    @Slot()
+    def warmAppSearch(self):
+        if self._dry:
+            return
+        threading.Thread(target=self._pac_index.load, daemon=True).start()
+
+    @Slot(str)
+    def searchApps(self, query):
+        self._search_gen += 1
+        gen = self._search_gen
+
+        def work():
+            rows = apps.fake_search(query) if self._dry else apps.search(query, self._pac_index)
+            if gen == self._search_gen:
+                self.appResults.emit(query, rows)
+        threading.Thread(target=work, daemon=True).start()
 
     @Property(str, constant=True)
     def defaultDesktop(self):
@@ -778,6 +813,8 @@ class Backend(QObject):
         self._done = False
         self._log = []
         self._buf = b""
+        self._failed_apps = []
+        self.failedAppsChanged.emit()
         try:
             clean = checks.validate_config(dict(cfg))
         except checks.ConfigError as e:
@@ -831,6 +868,9 @@ class Backend(QObject):
         if "log" in msg:
             self._log.append(str(msg["log"]))
             self.logAdded.emit(str(msg["log"]))
+        if isinstance(msg.get("apps_failed"), list):
+            self._failed_apps = [str(x) for x in msg["apps_failed"]]
+            self.failedAppsChanged.emit()
         if msg.get("done"):
             self._done = True
         if "error" in msg:

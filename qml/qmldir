@@ -1,6 +1,7 @@
 singleton Theme 1.0 Theme.qml
 singleton Motion 1.0 Motion.qml
 AccountPage 1.0 AccountPage.qml
+AppsPage 1.0 AppsPage.qml
 Backdrop 1.0 Backdrop.qml
 Card 1.0 Card.qml
 CheckMark 1.0 CheckMark.qml
