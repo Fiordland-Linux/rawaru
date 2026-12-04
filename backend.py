@@ -827,6 +827,8 @@ class Backend(QObject):
         if not self._known_disk(clean["disk"]):
             self._fail("That disk is not available any more. Go back and choose it again.")
             return
+        if not clean["disk_size"]:
+            clean["disk_size"] = next((int(d.get("size") or 0) for d in self._disks if d["path"] == clean["disk"]), 0)
         if clean["kernel"] == "fiord" and not self._fiord_kernel:
             clean["kernel"] = "arch"
         if clean["greeter"] and not self._crest_greeter:

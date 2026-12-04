@@ -1014,7 +1014,11 @@ def console_keymap(xkb):
                "br": "br-abnt2", "se": "sv-latin1", "no": "no", "dk": "dk", "fi": "fi", "pl": "pl",
                "ru": "ru", "cz": "cz", "hu": "hu", "nl": "nl", "be": "be-latin1", "ch": "ch",
                "jp": "jp106", "latam": "la-latin1", "tr": "trq", "ua": "ua"}
-    return mapping.get(xkb, "us")
+    if xkb in mapping:
+        return mapping[xkb]
+    if glob.glob(f"/usr/share/kbd/keymaps/**/{xkb}.map.gz", recursive=True):
+        return xkb
+    return "us"
 
 
 def default_channel():

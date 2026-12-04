@@ -520,3 +520,10 @@ def test_a_signal_mid_install_drops_the_rule_and_unmounts(tmp_path, monkeypatch)
 @pytest.mark.parametrize("name", ["video", "audio", "input", "kvm", "sys", "tty", "disk"])
 def test_usernames_that_are_system_groups_are_refused_up_front(name):
     assert engine.checks.username_error(name)
+
+
+def test_console_keymap_falls_back_to_kbd_then_us(monkeypatch):
+    monkeypatch.setattr(engine.glob, "glob", lambda pat, recursive=False: ["x"] if "/ca.map.gz" in pat else [])
+    assert engine.console_keymap("gb") == "uk"
+    assert engine.console_keymap("ca") == "ca"
+    assert engine.console_keymap("zz") == "us"

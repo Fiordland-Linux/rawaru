@@ -418,3 +418,15 @@ def test_soft_wallpaper_is_small_and_opaque(tmp_path, app):
     small = QImage(out[len("file://"):])
     assert small.width() == 48 and not small.hasAlphaChannel()
     assert backend.soft_wallpaper(str(tmp_path / "missing.png"), "#1b1c1e", 48) == ""
+
+
+def test_install_fills_missing_disk_size(be):
+    be.install(dict(CFG))
+    sent = json.loads(be._proc.stdin)
+    assert sent["disk_size"] == 32 * 1000**3
+
+
+def test_install_keeps_given_disk_size(be):
+    be.install(dict(CFG, disk_size=5))
+    sent = json.loads(be._proc.stdin)
+    assert sent["disk_size"] == 5
