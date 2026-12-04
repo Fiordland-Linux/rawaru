@@ -527,3 +527,18 @@ def test_console_keymap_falls_back_to_kbd_then_us(monkeypatch):
     assert engine.console_keymap("gb") == "uk"
     assert engine.console_keymap("ca") == "ca"
     assert engine.console_keymap("zz") == "us"
+
+
+def test_as_user_uses_a_private_runtime_dir(monkeypatch, tmp_path):
+    (tmp_path / "tmp").mkdir()
+    calls = []
+    monkeypatch.setattr(engine, "MNT", str(tmp_path))
+    monkeypatch.setattr(engine, "_RUNTIME", {})
+    monkeypatch.setattr(engine, "chroot", lambda *a, **k: calls.append(a))
+    engine.as_user("ana", "true")
+    engine.as_user("ana", "true")
+    rt = calls[0][2]
+    assert calls[0][:2] == ("chown", "ana:") and rt.startswith("/tmp/rawaru-rt-")
+    assert oct(os.stat(str(tmp_path) + rt).st_mode & 0o777) == "0o700"
+    assert f"XDG_RUNTIME_DIR={rt}" in calls[1] and f"XDG_RUNTIME_DIR={rt}" in calls[2]
+    assert len([c for c in calls if c[0] == "chown"]) == 1

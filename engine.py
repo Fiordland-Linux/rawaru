@@ -738,9 +738,23 @@ def drop_app_sudoers():
         pass
 
 
+_RUNTIME = {}
+
+
+def user_runtime(user):
+    if user not in _RUNTIME:
+        if not os.path.isdir(MNT + "/tmp"):
+            os.makedirs(MNT + "/tmp")
+            os.chmod(MNT + "/tmp", 0o1777)
+        rt = tempfile.mkdtemp(prefix="rawaru-rt-", dir=MNT + "/tmp")
+        chroot("chown", f"{user}:", rt[len(MNT):])
+        _RUNTIME[user] = rt[len(MNT):]
+    return _RUNTIME[user]
+
+
 def as_user(user, *cmd, timeout=None):
     return chroot("runuser", "-u", user, "--", "env", f"HOME=/home/{user}", f"USER={user}",
-                  "XDG_RUNTIME_DIR=/tmp", *cmd, timeout=timeout)
+                  f"XDG_RUNTIME_DIR={user_runtime(user)}", *cmd, timeout=timeout)
 
 
 def install_apps(picks, user):

@@ -12,6 +12,7 @@ import apps
 VERSION = "2.6.5"
 DOCS_URL = "https://fiordlandlinux.org/docs"
 DISCORD_URL = "https://discord.gg/gy4ANH2Q9V"
+URL_HOSTS = ("fiordlandlinux.org", "discord.gg")
 SITE_URL = "https://fiordlandlinux.org"
 URL_RE = re.compile(r"^https://[A-Za-z0-9.-]+(:\d+)?(/[A-Za-z0-9._~:/?#@!$&'()*+,;=%-]*)?$")
 KERNEL_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._+-]{0,63}$")
@@ -88,6 +89,23 @@ def on_live_iso(cmdline="/proc/cmdline", marker="/run/archiso"):
         return False
 
 
+def welcome_lock(runtime=None):
+    import fcntl
+
+    runtime = runtime or os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    try:
+        fd = os.open(os.path.join(runtime, "rawaru-setup.lock"), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    except OSError:
+        return True
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        return False
+    os.set_inheritable(fd, True)
+    return True
+
+
 def should_autostart(path=None, live=None):
     if os.geteuid() == 0:
         return False
@@ -97,7 +115,10 @@ def should_autostart(path=None, live=None):
 
 
 def safe_url(url):
-    return isinstance(url, str) and len(url) <= 300 and bool(URL_RE.match(url))
+    if not (isinstance(url, str) and len(url) <= 300 and URL_RE.match(url)):
+        return False
+    host = url[8:].split("/", 1)[0].split(":", 1)[0].lower()
+    return any(host == h or host.endswith("." + h) for h in URL_HOSTS)
 
 
 def open_url(url):

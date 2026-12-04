@@ -63,7 +63,7 @@ def run_setup(argv, env=None, execvp=os.execvp):
         print("Fiordland Setup runs as your normal user, not as root", file=sys.stderr)
         return 1
     if "--autostart" in argv:
-        if not setuplib.should_autostart():
+        if not setuplib.should_autostart() or not setuplib.welcome_lock():
             return 0
         if notify_first(argv, env, dry):
             execvp("sh", ["sh", "-c", WELCOME])

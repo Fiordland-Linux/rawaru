@@ -180,6 +180,30 @@ def test_safe_url():
     assert not setuplib.safe_url("https://a.org/x y")
     assert not setuplib.safe_url("https://a.org/;rm -rf")
     assert not setuplib.safe_url(None)
+    assert setuplib.safe_url("https://discord.gg/abc")
+    assert setuplib.safe_url("https://www.fiordlandlinux.org/docs/fortnite")
+    assert not setuplib.safe_url("https://evil.example/docs")
+    assert not setuplib.safe_url("https://fiordlandlinux.org.evil.example/")
+    assert not setuplib.safe_url("https://evilfiordlandlinux.org/")
+
+
+def test_welcome_lock_allows_one(tmp_path):
+    code = ("import sys,setuplib,time;ok=setuplib.welcome_lock(sys.argv[1]);print(ok,flush=True);"
+            "time.sleep(3) if ok else None")
+    env = dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    first = subprocess.Popen([sys.executable, "-c", code, str(tmp_path)], stdout=subprocess.PIPE, text=True, env=env)
+    assert first.stdout.readline().strip() == "True"
+    second = subprocess.run([sys.executable, "-c", code, str(tmp_path)], capture_output=True, text=True, env=env)
+    assert second.stdout.strip() == "False"
+    first.kill()
+    first.wait()
+    third = subprocess.run([sys.executable, "-c", code.replace("time.sleep(3)", "None"), str(tmp_path)],
+                           capture_output=True, text=True, env=env)
+    assert third.stdout.strip() == "True"
+
+
+def test_welcome_lock_without_runtime_dir_does_not_block(tmp_path):
+    assert setuplib.welcome_lock(str(tmp_path / "missing"))
 
 
 def test_kernel_list_parses_the_contract(bin):
