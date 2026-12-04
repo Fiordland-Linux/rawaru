@@ -9,7 +9,7 @@ import tomllib
 
 import apps
 
-VERSION = "2.6.5"
+VERSION = "2.6.6"
 DOCS_URL = "https://fiordlandlinux.org/docs"
 DISCORD_URL = "https://discord.gg/gy4ANH2Q9V"
 URL_HOSTS = ("fiordlandlinux.org", "discord.gg")
