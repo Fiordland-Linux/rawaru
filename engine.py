@@ -702,7 +702,7 @@ def configure(cfg, root, uefi):
     desktop(cfg, user, keymap)
     write("/etc/systemd/zram-generator.conf", "[zram0]\nzram-size = min(ram / 2, 8192)\ncompression-algorithm = zstd\n")
     write("/etc/sysctl.d/99-fiordland.conf",
-          "vm.swappiness = 180\nvm.watermark_boost_factor = 0\nvm.watermark_scale_factor = 125\nvm.page-cluster = 0\n")
+          "vm.swappiness = 180\nvm.watermark_boost_factor = 0\nvm.watermark_scale_factor = 10\nvm.page-cluster = 0\n")
     snapper(user, root)
     services_config()
     for s in SERVICES:
@@ -930,6 +930,9 @@ def desktop(cfg, user, keymap):
              f"Exec=sh -c 'plasma-apply-wallpaperimage {wall} && rm -f ~/.config/autostart/fiordland-wallpaper.desktop'\n")
         if keymap != "us":
             home(user, ".config/kxkbrc", f"[Layout]\nLayoutList={keymap}\nUse=true\n")
+    elif did == "lxqt":
+        write("/etc/xdg/lxqt/session.conf", "[General]\nwindow_manager=openbox\n")
+        write("/etc/xdg/lxqt/lxqt.conf", "[General]\nicon_theme=breeze\n")
     elif did == "xfce":
         home(user, ".local/share/fiordland/xfce-look.sh", XFCE_LOOK, 0o755)
         home(user, ".config/autostart/fiordland-xfce-look.desktop",

@@ -35,7 +35,7 @@ DESKTOPS = [
      "pkgs": ["mate", "mate-extra", "network-manager-applet", *LIGHTDM], "dm": "lightdm", "session": "mate"},
     {"id": "lxqt", "name": "LXQt", "kind": "desktop",
      "desc": "Lightweight Qt desktop.",
-     "pkgs": ["lxqt", "breeze-icons", "network-manager-applet", "sddm", "xorg-server"], "dm": "sddm", "session": "lxqt"},
+     "pkgs": ["lxqt", "openbox", "breeze-icons", "network-manager-applet", "sddm", "xorg-server"], "dm": "sddm", "session": "lxqt"},
     {"id": "deepin", "name": "Deepin", "kind": "desktop",
      "desc": "Polished desktop from the deepin project.",
      "pkgs": ["deepin", *LIGHTDM], "dm": "lightdm", "session": "deepin"},

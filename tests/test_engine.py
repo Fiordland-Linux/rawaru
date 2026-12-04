@@ -542,3 +542,21 @@ def test_as_user_uses_a_private_runtime_dir(monkeypatch, tmp_path):
     assert oct(os.stat(str(tmp_path) + rt).st_mode & 0o777) == "0o700"
     assert f"XDG_RUNTIME_DIR={rt}" in calls[1] and f"XDG_RUNTIME_DIR={rt}" in calls[2]
     assert len([c for c in calls if c[0] == "chown"]) == 1
+
+
+def test_lxqt_first_login_has_a_window_manager(monkeypatch):
+    files = {}
+    monkeypatch.setattr(engine, "write", lambda p, text, mode=0o644: files.__setitem__(p, text))
+    monkeypatch.setattr(engine, "chroot", lambda *a, **k: None)
+    monkeypatch.setattr(engine, "login_manager", lambda d, user, autologin: "sddm")
+    monkeypatch.setattr(engine, "from_system", lambda p: "")
+    monkeypatch.setattr(engine, "SERVICES", [])
+    engine.desktop({"desktop": "lxqt", "shell": ""}, "kiri", "us")
+    assert "window_manager=openbox" in files["/etc/xdg/lxqt/session.conf"]
+    lxqt = next(d for d in engine.desktops.DESKTOPS if d["id"] == "lxqt")
+    assert "openbox" in lxqt["pkgs"]
+
+
+def test_watermark_scale_matches_the_kernel_default():
+    src = inspect.getsource(engine.configure)
+    assert "vm.watermark_scale_factor = 10\\n" in src
