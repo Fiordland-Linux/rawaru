@@ -87,7 +87,8 @@ def test_config_path_follows_xdg(tmp_path):
     assert setuplib.config_path({"HOME": "/h"}) == "/h/.config/fiordland/setup.toml"
 
 
-def test_autostart_respects_the_toggle_and_the_live_iso(tmp_path):
+def test_autostart_respects_the_toggle_and_the_live_iso(tmp_path, monkeypatch):
+    monkeypatch.setattr(setuplib.os, "geteuid", lambda: 1000)
     p = str(tmp_path / "setup.toml")
     assert setuplib.should_autostart(p, live=False) is True
     assert setuplib.should_autostart(p, live=True) is False
