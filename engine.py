@@ -3,6 +3,7 @@ import glob
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -48,6 +49,8 @@ GREETER = {"name": ""}
 CREST_GREETER = ["crest-greeter"]
 ESP_MNT = "/efi"
 KERERU = "test -x /usr/bin/kereru && kereru --autostart"
+WELCOME = "rawaru --setup --autostart"
+XPROFILE_WMS = {"awesome", "qtile", "xmonad", "herbstluftwm", "fluxbox"}
 MODE = {"alongside": False}
 STABLE_SERVER = "https://fiordlandlinux.org/stable/$repo/os/$arch"
 CHANNEL = {"name": "rolling", "server": STABLE_SERVER}
@@ -554,6 +557,14 @@ def pacstrap(pkgs, tries=3):
                 time.sleep(5 * n)
 
 
+def wait_for_keyring():
+    if not os.path.exists("/usr/lib/systemd/system/pacman-init.service"):
+        return
+    status("Getting the package keys ready", 0.06)
+    if "ready" not in run(["sh", "-c", "timeout 300 systemctl start pacman-init.service && echo ready"], check=False):
+        log("pacman-init did not finish, the package keys may not be ready")
+
+
 def pacstrap_once(pkgs):
     status("Downloading packages", 0.05)
     if not DRY and not os.path.ismount(MNT):
@@ -570,6 +581,7 @@ def pacstrap_once(pkgs):
     if CHANNEL["name"] != "stable":
         status("Finding the fastest mirrors", 0.05)
         run(["timeout", "50", "systemctl", "start", "fiordland-mirrors.service"], check=False)
+    wait_for_keyring()
     status("Downloading packages", 0.06)
     conf = pacman_conf()
     try:
@@ -619,6 +631,14 @@ def drop_offline_sync_db():
             os.unlink(f)
             gone.append(os.path.basename(f))
     log("dropped the installer's copy of the fiordland repo list" + (f" ({', '.join(sorted(gone))})" if gone else ""))
+    if DRY:
+        return
+    if "synced" not in chroot("sh", "-c", "pacman -Syu --noconfirm >/dev/null 2>&1 && echo synced", check=False, timeout=900):
+        log("could not fetch fresh repo lists, the first update will")
+        try:
+            os.unlink(f"{MNT}/var/lib/pacman/db.lck")
+        except FileNotFoundError:
+            pass
 
 
 def configure(cfg, root, uefi):
@@ -708,6 +728,16 @@ def configure(cfg, root, uefi):
 APP_SUDOERS = "/etc/sudoers.d/99-rawaru-apps"
 
 
+def drop_app_sudoers():
+    if DRY:
+        return
+    try:
+        os.unlink(MNT + APP_SUDOERS)
+        log(f"removed {APP_SUDOERS}")
+    except FileNotFoundError:
+        pass
+
+
 def as_user(user, *cmd, timeout=None):
     return chroot("runuser", "-u", user, "--", "env", f"HOME=/home/{user}", f"USER={user}",
                   "XDG_RUNTIME_DIR=/tmp", *cmd, timeout=timeout)
@@ -742,12 +772,7 @@ def install_apps(picks, user):
                 except CommandFailed:
                     failed.append(p["name"])
         finally:
-            if not DRY:
-                try:
-                    os.unlink(MNT + APP_SUDOERS)
-                except OSError:
-                    pass
-            log(f"removed {APP_SUDOERS}")
+            drop_app_sudoers()
     for p in plan["script"]:
         try:
             as_user(user, "bash", "-c", apps.SCRIPTS[p["pkg"]], timeout=1800)
@@ -824,6 +849,8 @@ def from_system(path):
         with open(MNT + path) as f:
             return f.read()
     except OSError:
+        if not DRY:
+            log(f"{path} is missing")
         return ""
 
 
@@ -914,20 +941,20 @@ def desktop(cfg, user, keymap):
         if run_cmd:
             conf = re.sub(r"(?ms)^bar \{.*?^\}\n", "", conf)
             conf = conf.replace("\ninclude ", f"\nexec {run_cmd}\n\ninclude ", 1)
-        conf += f"\ninput type:keyboard xkb_layout {keymap}\nexec kuaka --tray\nexec {KERERU}\n"
+        conf += f"\ninput type:keyboard xkb_layout {keymap}\nexec kuaka --tray\nexec {KERERU}\nexec {WELCOME}\n"
         home(user, ".config/sway/config", conf)
     elif did == "labwc":
-        auto = [f"swaybg -m fill -i {wall} &", "nm-applet --indicator &", "kuaka --tray &", f"{KERERU} &"]
+        auto = [f"swaybg -m fill -i {wall} &", "nm-applet --indicator &", "kuaka --tray &", f"{KERERU} &", f"{WELCOME} &"]
         auto += [f"{run_cmd} &"] if run_cmd else ["waybar &", "mako &"]
         home(user, ".config/labwc/autostart", "\n".join(auto) + "\n")
         home(user, ".config/labwc/environment", f"XKB_DEFAULT_LAYOUT={keymap}\n")
     elif did == "i3":
         conf = from_system("/etc/i3/config")
-        conf += f"\nexec --no-startup-id feh --no-fehbg --bg-fill {wall}\nexec --no-startup-id kuaka --tray\nexec --no-startup-id {KERERU}\n"
+        conf += f"\nexec --no-startup-id feh --no-fehbg --bg-fill {wall}\nexec --no-startup-id kuaka --tray\nexec --no-startup-id {KERERU}\nexec --no-startup-id {WELCOME}\n"
         home(user, ".config/i3/config", conf)
     elif did == "bspwm":
         rc = from_system("/usr/share/doc/bspwm/examples/bspwmrc")
-        rc += f"\nfeh --no-fehbg --bg-fill {wall} &\nnm-applet &\nkuaka --tray &\n{KERERU} &\n"
+        rc += f"\nfeh --no-fehbg --bg-fill {wall} &\nnm-applet &\nkuaka --tray &\n{KERERU} &\n{WELCOME} &\n"
         home(user, ".config/bspwm/bspwmrc", rc, 0o755)
         keys = from_system("/usr/share/doc/bspwm/examples/sxhkdrc").replace("urxvt", "kitty")
         home(user, ".config/sxhkd/sxhkdrc", keys)
@@ -935,7 +962,10 @@ def desktop(cfg, user, keymap):
         rc = from_system("/etc/xdg/awesome/rc.lua").replace('terminal = "xterm"', 'terminal = "kitty"')
         home(user, ".config/awesome/rc.lua", rc)
     elif did == "openbox":
-        home(user, ".config/openbox/autostart", f"feh --no-fehbg --bg-fill {wall} &\ntint2 &\nnm-applet &\nkuaka --tray &\n{KERERU} &\n")
+        home(user, ".config/openbox/autostart", f"feh --no-fehbg --bg-fill {wall} &\ntint2 &\nnm-applet &\nkuaka --tray &\n{KERERU} &\n{WELCOME} &\n")
+
+    if did in XPROFILE_WMS:
+        home(user, ".xprofile", f"(sleep 3; kuaka --tray & {KERERU} & {WELCOME} &) &\n")
 
     if d["kind"] == "wm":
         env = from_system("/etc/environment")
@@ -998,7 +1028,12 @@ def default_channel():
 
 def finish():
     status("Finishing up", 0.99)
+    drop_app_sudoers()
     release_mnt()
+
+
+def on_signal(num, frame):
+    raise SystemExit(f"stopped by signal {num}")
 
 
 def read_config(arg, stdin=None):
@@ -1036,6 +1071,8 @@ def main():
     except (OSError, ValueError) as e:
         emit(error=str(e) or "The install settings are not valid", detail="")
         sys.exit(1)
+    for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(sig, on_signal)
     try:
         root, uefi = partition(cfg)
         KERNEL["name"] = cfg["kernel"]
@@ -1068,10 +1105,20 @@ def main():
         log(f"error: {e}")
         tail = getattr(e, "tail", [])
         try:
+            drop_app_sudoers()
             release_mnt()
         except Exception as ce:
             log(f"cleanup: {ce}")
         emit(error=str(e), detail="\n".join(tail))
+        sys.exit(1)
+    except SystemExit as e:
+        log(f"error: {e}")
+        try:
+            drop_app_sudoers()
+            release_mnt()
+        except Exception as ce:
+            log(f"cleanup: {ce}")
+        emit(error="The install was stopped", detail="")
         sys.exit(1)
 
 

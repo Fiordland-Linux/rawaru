@@ -13,4 +13,5 @@ Text {
     lineHeightMode: Text.FixedHeight
     lineHeight: role.line
     verticalAlignment: Text.AlignVCenter
+    textFormat: Text.PlainText
 }

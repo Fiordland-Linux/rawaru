@@ -21,6 +21,9 @@ RESERVED = {
     "systemd-timesync", "systemd-coredump", "systemd-oom", "systemd-journal-remote", "uuidd", "greeter", "polkitd",
     "rtkit", "git", "avahi", "sddm", "gdm", "lightdm", "colord", "cups", "geoclue", "flatpak", "usbmux", "nm-openvpn",
     "alpm", "tss", "dnsmasq", "qemu", "brltty", "saned", "named", "rpc", "ntp", "fwupd", "wheel", "users", "adm",
+    "sys", "tty", "disk", "lp", "kmem", "audio", "video", "input", "kvm", "render", "sgx", "uucp", "storage",
+    "optical", "scanner", "power", "network", "floppy", "games", "log", "smmsp", "proc", "utmp", "rfkill",
+    "groups", "nobody", "nogroup", "realtime", "libvirt", "docker", "sshd", "tor", "postgres", "mysql",
 }
 
 MODES = ("erase", "alongside", "manual")

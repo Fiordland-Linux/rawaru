@@ -37,7 +37,7 @@ def bin(tmp_path, monkeypatch):
     d.mkdir()
     monkeypatch.setenv("PATH", f"{d}:/usr/bin:/bin")
     monkeypatch.setenv("FAKE_LOG", str(tmp_path / "calls.log"))
-    script(d / "pkexec", 'echo "pkexec $*" >> "$FAKE_LOG"\nexec "$@"\n')
+    script(d / "pkexec", 'echo "pkexec $*" >> "$FAKE_LOG"\np=$1; shift; exec "$(basename "$p")" "$@"\n')
     return d
 
 
@@ -317,7 +317,7 @@ def run_install(picks):
 
 def test_install_pacman_batches_through_pkexec(installer):
     res, states, _ = run_install([pick("pacman", "steam"), pick("pacman", "lutris")])
-    assert calls(installer) == ["pkexec pacman -S --needed --noconfirm steam lutris", "pacman -S --needed --noconfirm steam lutris"]
+    assert calls(installer) == ["pkexec /usr/bin/pacman -Syu --needed --noconfirm steam lutris", "pacman -Syu --needed --noconfirm steam lutris"]
     assert all(v["ok"] for v in res.values()) and set(states.values()) == {"done"}
 
 
@@ -325,7 +325,7 @@ def test_install_pacman_falls_back_to_one_by_one(installer):
     res, states, _ = run_install([pick("pacman", "steam"), pick("pacman", "broken")])
     assert res["pacman:steam"]["ok"] and not res["pacman:broken"]["ok"]
     assert states["pacman:broken"] == "failed" and states["pacman:steam"] == "done"
-    assert "pkexec pacman -S --needed --noconfirm steam" in calls(installer)
+    assert "pkexec /usr/bin/pacman -Syu --needed --noconfirm steam" in calls(installer)
 
 
 def test_install_flatpak_is_system_wide(installer):

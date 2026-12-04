@@ -9,7 +9,7 @@ import tomllib
 
 import apps
 
-VERSION = "2.6.4"
+VERSION = "2.6.5"
 DOCS_URL = "https://fiordlandlinux.org/docs"
 DISCORD_URL = "https://discord.gg/gy4ANH2Q9V"
 SITE_URL = "https://fiordlandlinux.org"
@@ -128,7 +128,7 @@ def reach(hosts=("fiordlandlinux.org", "archlinux.org"), secs=5):
 def online_now():
     def ask(field):
         try:
-            return subprocess.run(["nmcli", "-t", "-f", field, "general"], capture_output=True, text=True,
+            return subprocess.run(["nmcli", "-t", "-f", field, "general"], capture_output=True, text=True, errors="replace",
                                   timeout=5).stdout.strip()
         except (OSError, subprocess.SubprocessError):
             return None
@@ -152,7 +152,13 @@ def stream(cmd, on_line, env=None, timeout=3600):
     except OSError as e:
         on_line(str(e))
         return 126
-    timer = threading.Timer(timeout, p.kill)
+    def stop():
+        try:
+            p.kill()
+        except OSError:
+            pass
+
+    timer = threading.Timer(timeout, stop)
     timer.start()
     try:
         for line in p.stdout:
@@ -166,7 +172,7 @@ def stream(cmd, on_line, env=None, timeout=3600):
 
 def capture(cmd, timeout=60):
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=timeout, stdin=subprocess.DEVNULL)
         return r.returncode, r.stdout, r.stderr
     except FileNotFoundError:
         return 127, "", f"{cmd[0]} is not installed"
@@ -319,14 +325,15 @@ def install_picks(picks, on_state, on_line, stream_fn=stream, installed_fn=None)
         for p in plan["pacman"]:
             start(p)
         names = [p["pkg"] for p in plan["pacman"]]
-        if run(["pkexec", "pacman", "-S", "--needed", "--noconfirm", *names]) == 0:
+        on_line("Installing from the Fiordland and Arch repositories also brings the rest of your system up to date")
+        if run(["pkexec", "/usr/bin/pacman", "-Syu", "--needed", "--noconfirm", *names]) == 0:
             for p in plan["pacman"]:
                 done(p, True)
         elif len(names) == 1:
             done(plan["pacman"][0], False, "pacman could not install it")
         else:
             for p in plan["pacman"]:
-                ok = run(["pkexec", "pacman", "-S", "--needed", "--noconfirm", p["pkg"]]) == 0
+                ok = run(["pkexec", "/usr/bin/pacman", "-Syu", "--needed", "--noconfirm", p["pkg"]]) == 0
                 done(p, ok, "" if ok else "pacman could not install it")
     for p in plan["flatpak"]:
         start(p)

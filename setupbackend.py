@@ -167,9 +167,12 @@ class SetupBackend(QObject):
         self._net_busy = True
 
         def work():
-            ok = setuplib.online_now()
-            self._net_busy = False
-            self._onlineReady.emit(ok)
+            ok = False
+            try:
+                ok = setuplib.online_now()
+            finally:
+                self._net_busy = False
+                self._onlineReady.emit(ok)
         threading.Thread(target=work, daemon=True).start()
 
     def _set_online(self, ok):
@@ -211,6 +214,9 @@ class SetupBackend(QObject):
     @Slot("QVariantList")
     def installApps(self, picks):
         if self._installing:
+            return
+        if self._kernel_busy:
+            self.installLog.emit("Wait for the kernel change to finish, then install apps")
             return
         try:
             clean = apps.clean_picks(picks)
@@ -284,6 +290,9 @@ class SetupBackend(QObject):
     @Slot(str)
     def useKernel(self, kid):
         if self._kernel_busy:
+            return
+        if self._installing:
+            self.kernelDone.emit(False, "Wait for the app installs to finish, then change the kernel")
             return
         try:
             cmd = setuplib.kernel_use_cmd(kid)

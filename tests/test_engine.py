@@ -1,3 +1,5 @@
+import os
+import inspect
 import io
 import json
 import subprocess
@@ -411,8 +413,21 @@ def test_offline_sync_db_is_dropped_so_the_first_update_fetches_a_matching_pair(
     sync.mkdir(parents=True)
     for n in ("fiordland.db", "fiordland.db.sig", "fiordland.files", "core.db", "extra.db"):
         (sync / n).write_text("x")
+    ran = []
+    monkeypatch.setattr(engine, "chroot", lambda *c, **k: ran.append(c) or "synced\n")
     engine.drop_offline_sync_db()
     assert sorted(p.name for p in sync.iterdir()) == ["core.db", "extra.db"]
+    assert ran == [("sh", "-c", "pacman -Syu --noconfirm >/dev/null 2>&1 && echo synced")]
+
+
+def test_offline_sync_db_refresh_failure_is_not_fatal(tmp_path, monkeypatch):
+    monkeypatch.setattr(engine, "MNT", str(tmp_path))
+    monkeypatch.setattr(engine, "DRY", False)
+    logged = []
+    monkeypatch.setattr(engine, "log", logged.append)
+    monkeypatch.setattr(engine, "chroot", lambda *c, **k: "")
+    engine.drop_offline_sync_db()
+    assert any("first update" in m for m in logged)
 
 
 def test_offline_sync_db_is_dropped_after_the_apps_are_installed():
@@ -420,3 +435,88 @@ def test_offline_sync_db_is_dropped_after_the_apps_are_installed():
     body = src[src.index("def configure("):]
     body = body[:body.index("\ndef ", 1)]
     assert body.index("install_apps(") < body.index("drop_offline_sync_db()")
+
+
+def test_install_waits_for_the_live_keyring_before_pacstrap(monkeypatch):
+    calls = []
+    monkeypatch.setattr(engine, "run", lambda cmd, **k: calls.append(cmd) or "")
+    monkeypatch.setattr(engine, "status", lambda *a: None)
+    real = os.path.exists
+    monkeypatch.setattr(engine.os.path, "exists", lambda p: True if p.endswith("pacman-init.service") else real(p))
+    engine.wait_for_keyring()
+    assert calls == [["sh", "-c", "timeout 300 systemctl start pacman-init.service && echo ready"]]
+
+
+def test_keyring_wait_is_called_before_pacstrap():
+    src = inspect.getsource(engine.pacstrap_once)
+    assert src.index("wait_for_keyring()") < src.index("pacstrap_cmd(")
+
+
+@pytest.mark.parametrize("wm,path", [
+    ("sway", ".config/sway/config"), ("labwc", ".config/labwc/autostart"), ("i3", ".config/i3/config"),
+    ("bspwm", ".config/bspwm/bspwmrc"), ("openbox", ".config/openbox/autostart"),
+    ("awesome", ".xprofile"), ("qtile", ".xprofile"), ("xmonad", ".xprofile"),
+    ("herbstluftwm", ".xprofile"), ("fluxbox", ".xprofile"),
+])
+def test_window_managers_without_xdg_autostart_open_the_setup_welcome(monkeypatch, wm, path):
+    files = {}
+    monkeypatch.setattr(engine, "write", lambda p, text, mode=0o644: files.__setitem__(p, text))
+    monkeypatch.setattr(engine, "chroot", lambda *a, **k: None)
+    monkeypatch.setattr(engine, "login_manager", lambda d, user, autologin: "greetd")
+    monkeypatch.setattr(engine, "from_system", lambda p: "")
+    monkeypatch.setattr(engine, "SERVICES", [])
+    engine.desktop({"desktop": wm, "shell": ""}, "kiri", "us")
+    text = files[f"/home/kiri/{path}"]
+    assert text.count("rawaru --setup --autostart") == 1
+    assert text.count("kuaka --tray") == 1
+
+
+@pytest.mark.parametrize("wm", ["niri", "icewm", "xfce", "plasma"])
+def test_sessions_with_xdg_autostart_get_no_extra_welcome(monkeypatch, wm):
+    files = {}
+    monkeypatch.setattr(engine, "write", lambda p, text, mode=0o644: files.__setitem__(p, text))
+    monkeypatch.setattr(engine, "chroot", lambda *a, **k: None)
+    monkeypatch.setattr(engine, "login_manager", lambda d, user, autologin: "greetd")
+    monkeypatch.setattr(engine, "from_system", lambda p: "")
+    monkeypatch.setattr(engine, "SERVICES", [])
+    engine.desktop({"desktop": wm, "shell": ""}, "kiri", "us")
+    assert not any("rawaru --setup" in t for t in files.values())
+
+
+def test_finish_drops_the_passwordless_pacman_rule(tmp_path, monkeypatch):
+    monkeypatch.setattr(engine, "MNT", str(tmp_path))
+    monkeypatch.setattr(engine, "DRY", False)
+    monkeypatch.setattr(engine, "status", lambda *a: None)
+    monkeypatch.setattr(engine, "release_mnt", lambda: None)
+    rule = tmp_path / "etc/sudoers.d/99-rawaru-apps"
+    rule.parent.mkdir(parents=True)
+    rule.write_text("x ALL=(root) NOPASSWD: /usr/bin/pacman\n")
+    engine.finish()
+    assert not rule.exists()
+
+
+def test_a_signal_mid_install_drops_the_rule_and_unmounts(tmp_path, monkeypatch):
+    monkeypatch.setattr(engine, "MNT", str(tmp_path))
+    monkeypatch.setattr(engine, "DRY", False)
+    rule = tmp_path / "etc/sudoers.d/99-rawaru-apps"
+    rule.parent.mkdir(parents=True)
+    rule.write_text("x ALL=(root) NOPASSWD: /usr/bin/pacman\n")
+    released = []
+    sent = []
+    monkeypatch.setattr(engine, "release_mnt", lambda: released.append(1))
+    monkeypatch.setattr(engine, "emit", lambda **k: sent.append(k))
+    monkeypatch.setattr(engine, "read_config", lambda a: {"disk": "/dev/vda", "disk_size": 0})
+    monkeypatch.setattr(engine.checks, "check_target", lambda *a: None)
+
+    def boom(cfg):
+        engine.on_signal(15, None)
+    monkeypatch.setattr(engine, "partition", boom)
+    monkeypatch.setattr(engine.sys, "argv", ["engine.py", "cfg.json"])
+    with pytest.raises(SystemExit):
+        engine.main()
+    assert not rule.exists() and released and sent[-1]["error"] == "The install was stopped"
+
+
+@pytest.mark.parametrize("name", ["video", "audio", "input", "kvm", "sys", "tty", "disk"])
+def test_usernames_that_are_system_groups_are_refused_up_front(name):
+    assert engine.checks.username_error(name)
