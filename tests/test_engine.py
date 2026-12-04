@@ -13,21 +13,6 @@ CFG = {
 }
 
 
-@pytest.fixture
-def calls(monkeypatch):
-    seen = []
-
-    def fake_run(cmd, **kw):
-        assert isinstance(cmd, list) and all(isinstance(a, str) for a in cmd)
-        assert kw.get("shell") is not True
-        seen.append((cmd, kw.get("input")))
-        return subprocess.CompletedProcess(cmd, 0, "", "")
-
-    monkeypatch.setattr(engine.subprocess, "run", fake_run)
-    monkeypatch.setattr(engine, "DRY", False)
-    return seen
-
-
 def test_erase_commands_only_touch_the_target():
     for uefi in (True, False):
         cmds = engine.erase_cmds("/dev/nvme0n1", uefi)

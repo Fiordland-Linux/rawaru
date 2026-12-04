@@ -8,7 +8,7 @@ import pytest
 import apps
 import checks
 import engine
-from test_engine import CFG, calls
+from test_engine import CFG
 
 
 def test_catalogue_entries_are_valid_picks():
