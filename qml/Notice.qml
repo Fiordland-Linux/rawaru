@@ -6,7 +6,6 @@ Card {
     property string title
     property string body
     property string actionText
-    property bool danger: false
     property bool busy: false
 
     signal action

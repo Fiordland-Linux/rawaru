@@ -91,7 +91,7 @@ StepPage {
                                 id: row
                                 required property var modelData
                                 width: checkList.width
-                                height: Math.max(28, text.implicitHeight)
+                                height: Math.max(28, checkText.implicitHeight)
                                 Rectangle {
                                     id: dot
                                     width: 24
@@ -108,7 +108,7 @@ StepPage {
                                     }
                                 }
                                 Column {
-                                    id: text
+                                    id: checkText
                                     anchors.left: dot.right
                                     anchors.leftMargin: 14
                                     anchors.right: parent.right
@@ -178,11 +178,11 @@ StepPage {
                     Repeater {
                         model: page.basics
                         Item {
-                            id: row
+                            id: appRow
                             required property var modelData
                             readonly property string key: modelData.source + ":" + modelData.pkg
                             readonly property bool have: page.app.backend.installed[key] === true
-                            readonly property string state: page.app.backend.appStates[key] || ""
+                            readonly property string appState: page.app.backend.appStates[key] || ""
                             width: parent.width
                             height: 72
                             AppIcon {
@@ -190,8 +190,8 @@ StepPage {
                                 x: 16
                                 anchors.verticalCenter: parent.verticalCenter
                                 size: 44
-                                source: row.modelData.icon
-                                name: row.modelData.name
+                                source: appRow.modelData.icon
+                                name: appRow.modelData.name
                             }
                             Column {
                                 anchors.left: icon.right
@@ -199,18 +199,18 @@ StepPage {
                                 anchors.right: act.left
                                 anchors.rightMargin: 12
                                 anchors.verticalCenter: parent.verticalCenter
-                                Txt { width: parent.width; text: row.modelData.name; role: Theme.bodyL; elide: Text.ElideRight }
-                                Txt { width: parent.width; text: row.modelData.desc; role: Theme.bodyM; color: Theme.inkSurfaceVariant; elide: Text.ElideRight }
+                                Txt { width: parent.width; text: appRow.modelData.name; role: Theme.bodyL; elide: Text.ElideRight }
+                                Txt { width: parent.width; text: appRow.modelData.desc; role: Theme.bodyM; color: Theme.inkSurfaceVariant; elide: Text.ElideRight }
                             }
                             PillButton {
                                 id: act
                                 anchors.right: parent.right
                                 anchors.rightMargin: 16
                                 anchors.verticalCenter: parent.verticalCenter
-                                variant: row.have || row.state === "running" ? "outlined" : "filled"
-                                enabled: !row.have && !page.app.backend.installing && !(page.app.backend.netChecked && !page.app.backend.online)
-                                text: row.have ? "Installed" : row.state === "running" ? "Installing…" : row.state === "failed" ? "Try again" : "Install"
-                                onClicked: page.app.backend.installApps([{ source: row.modelData.source, pkg: row.modelData.pkg, name: row.modelData.name }])
+                                variant: appRow.have || appRow.appState === "running" ? "outlined" : "filled"
+                                enabled: !appRow.have && !page.app.backend.installing && !(page.app.backend.netChecked && !page.app.backend.online)
+                                text: appRow.have ? "Installed" : appRow.appState === "running" ? "Installing…" : appRow.appState === "failed" ? "Try again" : "Install"
+                                onClicked: page.app.backend.installApps([{ source: appRow.modelData.source, pkg: appRow.modelData.pkg, name: appRow.modelData.name }])
                             }
                         }
                     }

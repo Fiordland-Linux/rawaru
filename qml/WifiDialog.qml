@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 
 Dialog {
@@ -74,22 +75,23 @@ Dialog {
             spacing: 2
             model: wifi.backend.wifiNetworks
             delegate: ListItem {
+                id: net
                 required property var modelData
                 width: nets.width
-                icon: modelData.signal >= 67 ? "network_wifi" : modelData.signal >= 34 ? "network_wifi_2_bar" : "network_wifi_1_bar"
-                headline: modelData.ssid
-                supporting: modelData.active ? "Connected, no internet" : modelData.secure ? "Secured" : "Open"
-                selected: wifi.picked === modelData.ssid
+                icon: net.modelData.signal >= 67 ? "network_wifi" : net.modelData.signal >= 34 ? "network_wifi_2_bar" : "network_wifi_1_bar"
+                headline: net.modelData.ssid
+                supporting: net.modelData.active ? "Connected, no internet" : net.modelData.secure ? "Secured" : "Open"
+                selected: wifi.picked === net.modelData.ssid
                 enabled: !wifi.backend.wifiJoining
                 onClicked: {
                     wifi.err = ""
-                    wifi.picked = modelData.ssid
-                    wifi.pickedSecure = modelData.secure
-                    if (modelData.secure) pass.editor.forceActiveFocus()
+                    wifi.picked = net.modelData.ssid
+                    wifi.pickedSecure = net.modelData.secure
+                    if (net.modelData.secure) pass.editor.forceActiveFocus()
                     else wifi.join()
                 }
                 Icon {
-                    visible: modelData.secure
+                    visible: net.modelData.secure
                     anchors.verticalCenter: parent.verticalCenter
                     name: "lock"
                     size: 18

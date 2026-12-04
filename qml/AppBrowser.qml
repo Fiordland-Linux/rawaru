@@ -7,7 +7,7 @@ Item {
 
     required property var app
     property var installed: ({})
-    property var states: ({})
+    property var appStates: ({})
     property int bottomInset: 0
     property bool offline: false
 
@@ -87,10 +87,10 @@ Item {
         required property var modelData
         readonly property string key: modelData.source + ":" + modelData.pkg
         readonly property bool have: page.installed[key] === true
-        readonly property string state: page.states[key] || ""
+        readonly property string tileState: page.appStates[key] || ""
         readonly property bool on: !have && page.app.picked(modelData)
         radius: Theme.lgInc
-        interactive: !have && state !== "running" && state !== "queued"
+        interactive: !have && tileState !== "running" && tileState !== "queued"
         selected: on
         onClicked: page.app.togglePick(modelData)
         AppIcon {
@@ -162,10 +162,10 @@ Item {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 visible: text !== ""
-                text: tile.state === "running" ? "Installing…" : tile.state === "queued" ? "Waiting"
-                    : tile.state === "failed" ? "Failed" : tile.have || tile.state === "done" ? "Installed" : ""
+                text: tile.tileState === "running" ? "Installing…" : tile.tileState === "queued" ? "Waiting"
+                    : tile.tileState === "failed" ? "Failed" : tile.have || tile.tileState === "done" ? "Installed" : ""
                 role: Theme.labelM
-                color: tile.state === "failed" ? Theme.error : tile.have || tile.state === "done" ? Theme.primary : Theme.inkSurfaceVariant
+                color: tile.tileState === "failed" ? Theme.error : tile.have || tile.tileState === "done" ? Theme.primary : Theme.inkSurfaceVariant
             }
         }
     }

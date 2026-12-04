@@ -39,7 +39,7 @@ StepPage {
         anchors.fill: parent
         app: page.app
         installed: page.app.backend.installed
-        states: page.app.backend.appStates
+        appStates: page.app.backend.appStates
         offline: page.offline
         bottomInset: 76
     }
