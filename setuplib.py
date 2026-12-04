@@ -9,7 +9,7 @@ import tomllib
 
 import apps
 
-VERSION = "2.6.10"
+VERSION = "2.6.11"
 DOCS_URL = "https://fiordlandlinux.org/docs"
 DISCORD_URL = "https://discord.gg/gy4ANH2Q9V"
 URL_HOSTS = ("fiordlandlinux.org", "discord.gg")
@@ -20,6 +20,7 @@ USER_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
 SOURCES = ("fiordland", "arch", "cachyos")
 EAC_KERNEL = "cachyos-eac"
 KERNEL_USE = "/usr/lib/fiordland/kernel"
+POLKIT_AGENT = "/usr/lib/fiordland/polkit-agent"
 SCRIPT_BINS = {"quadra": ("quadra", "org.quadrahq.Quadra")}
 
 AUR_SCRIPT = r'''
@@ -249,6 +250,16 @@ def kernel_list():
         return {"state": "error", "message": "Kernel choice gave an answer Fiordland Setup could not read", "kernels": []}
 
 
+def ensure_agent():
+    if not os.path.exists(POLKIT_AGENT):
+        return
+    try:
+        subprocess.run([POLKIT_AGENT], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def kernel_use_cmd(kid):
     if not isinstance(kid, str) or not KERNEL_ID_RE.match(kid):
         raise ValueError("Not a kernel id")
@@ -343,6 +354,7 @@ def install_picks(picks, on_state, on_line, stream_fn=stream, installed_fn=None)
         on_state(apps.pick_key(p["source"], p["pkg"]), "running")
 
     if plan["pacman"]:
+        ensure_agent()
         for p in plan["pacman"]:
             start(p)
         names = [p["pkg"] for p in plan["pacman"]]

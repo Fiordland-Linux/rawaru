@@ -307,6 +307,7 @@ class SetupBackend(QObject):
                 self.kernelLog.emit(f"switching to {kid}")
                 code = 0
             else:
+                setuplib.ensure_agent()
                 code = setuplib.stream(cmd, self.kernelLog.emit, timeout=3600)
             msg = "" if code == 0 else "The system asked for a password and did not get it" if code in (126, 127) \
                 else f"The kernel change stopped with code {code}"
