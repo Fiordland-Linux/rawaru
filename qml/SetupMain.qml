@@ -25,8 +25,10 @@ C.ApplicationWindow {
     property int step: 0
     property var picks: []
     property string kernelFocus: ""
-    property alias appsPage: appsPageItem
-    property alias kernelPage: kernelPageItem
+    readonly property var appsPage: appsLoader.item
+    readonly property var kernelPage: kernelLoader.item
+    property var seen: [true, false, false, false, false]
+    onStepChanged: if (!seen[step]) { const s = seen.slice(); s[step] = true; seen = s }
 
     readonly property var steps: [
         { label: "Welcome" },
@@ -270,11 +272,11 @@ C.ApplicationWindow {
                 anchors.topMargin: win.height >= 700 ? 36 : 26
                 anchors.bottomMargin: 28
 
-                SetupWelcomePage { anchors.fill: parent; app: win }
-                SetupAppsPage { id: appsPageItem; anchors.fill: parent; app: win }
-                SetupKernelPage { id: kernelPageItem; anchors.fill: parent; app: win }
-                SetupGamingPage { anchors.fill: parent; app: win }
-                SetupDesktopPage { anchors.fill: parent; app: win }
+                Loader { anchors.fill: parent; active: win.seen[0]; sourceComponent: SetupWelcomePage { app: win } }
+                Loader { id: appsLoader; anchors.fill: parent; active: win.seen[1]; sourceComponent: SetupAppsPage { app: win } }
+                Loader { id: kernelLoader; anchors.fill: parent; active: win.seen[2]; sourceComponent: SetupKernelPage { app: win } }
+                Loader { anchors.fill: parent; active: win.seen[3]; sourceComponent: SetupGamingPage { app: win } }
+                Loader { anchors.fill: parent; active: win.seen[4]; sourceComponent: SetupDesktopPage { app: win } }
             }
         }
     }

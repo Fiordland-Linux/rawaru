@@ -9,7 +9,7 @@ import tomllib
 
 import apps
 
-VERSION = "2.6.0"
+VERSION = "2.6.2"
 DOCS_URL = "https://fiordlandlinux.org/docs"
 DISCORD_URL = "https://discord.gg/gy4ANH2Q9V"
 SITE_URL = "https://fiordlandlinux.org"
@@ -179,13 +179,16 @@ def fiordland_json(args, label, timeout=60):
         return {"state": "missing", "message": f"The fiordland command is not installed, so {label} is not available yet. "
                 "Update your system and open Fiordland Setup again.", "data": None}
     code, out, err = capture(["fiordland", *args, "--json"], timeout)
-    if code != 0:
-        tail = (err or out).strip().splitlines()
-        return {"state": "error", "message": tail[-1] if tail else f"fiordland exited with code {code}", "data": None}
     try:
-        return {"state": "ready", "message": "", "data": json.loads(out)}
-    except ValueError:
-        return {"state": "error", "message": f"{label} gave an answer Fiordland Setup could not read", "data": None}
+        data = json.loads(out)
+    except (TypeError, ValueError):
+        data = None
+    if isinstance(data, (dict, list)):
+        return {"state": "ready", "message": "", "data": data}
+    if code != 0:
+        tail = (err or out or "").strip().splitlines()
+        return {"state": "error", "message": tail[-1] if tail else f"fiordland exited with code {code}", "data": None}
+    return {"state": "error", "message": f"{label} gave an answer Fiordland Setup could not read", "data": None}
 
 
 def parse_kernels(data):

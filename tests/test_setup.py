@@ -125,6 +125,47 @@ def test_run_setup_autostart_exits_when_disabled(tmp_path, monkeypatch):
     assert rawaru.run_setup(["--setup", "--autostart"]) == 0
 
 
+def test_run_setup_autostart_shows_a_notification_instead_of_the_window(tmp_path, monkeypatch):
+    import rawaru
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(os, "geteuid", lambda: 1000)
+    monkeypatch.setattr(setuplib, "should_autostart", lambda: True)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "notify-send").write_text("#!/bin/sh\n")
+    (bin_dir / "notify-send").chmod(0o755)
+    calls = []
+    env = {"PATH": str(bin_dir)}
+    assert rawaru.run_setup(["--setup", "--autostart"], env=env, execvp=lambda *a: calls.append(a)) == 0
+    assert calls and calls[0][0] == "sh"
+    script = calls[0][1][2]
+    assert "notify-send" in script and "exec rawaru --setup" in script
+    assert "|| exec rawaru --setup" in script
+
+
+def test_notify_first_falls_back_to_the_window():
+    import rawaru
+    assert rawaru.notify_first(["--autostart"], {"PATH": "/nonexistent"}, False) is False
+    assert rawaru.notify_first(["--autostart", "--window"], {"PATH": "/usr/bin"}, False) is False
+    assert rawaru.notify_first(["--autostart"], {"PATH": "/usr/bin", "RAWARU_SETUP_WINDOW": "1"}, False) is False
+    assert rawaru.notify_first(["--autostart"], {"PATH": "/usr/bin"}, True) is False
+
+
+def test_welcome_script_opens_setup_only_when_asked(tmp_path):
+    import rawaru
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log = tmp_path / "log"
+    (bin_dir / "rawaru").write_text(f"#!/bin/sh\necho opened >> {log}\n")
+    (bin_dir / "rawaru").chmod(0o755)
+    for answer, code, opened in (("default", 0, True), ("open", 0, True), ("", 0, False), ("", 1, True)):
+        log.write_text("")
+        (bin_dir / "notify-send").write_text(f"#!/bin/sh\necho '{answer}'\nexit {code}\n")
+        (bin_dir / "notify-send").chmod(0o755)
+        subprocess.run(["sh", "-c", rawaru.WELCOME], env={"PATH": f"{bin_dir}:/usr/bin:/bin"}, check=False)
+        assert (log.read_text() == "opened\n") is opened, (answer, code)
+
+
 def test_setup_mode_does_not_import_install_code():
     code = ("import sys; sys.path.insert(0, %r); import rawaru, setuplib, setupbackend;"
             "print(sorted(m for m in ('engine','backend','disks','checks','desktops') if m in sys.modules))" % ROOT)
@@ -202,6 +243,19 @@ def test_eac_check_parses_the_contract(bin, tmp_path):
     assert [c["id"] for c in got["checks"]] == ["kernel", "map"]
     assert got["checks"][0]["fix"] == "switch kernel" and got["checks"][1]["ok"] is True
     assert got["guide"] == "https://fiordlandlinux.org/docs/fortnite"
+
+
+def test_eac_check_reads_the_checklist_when_the_pc_is_not_ready(bin):
+    script(bin / "fiordland", f"cat <<'EOF'\n{json.dumps(EAC)}\nEOF\nexit 1\n")
+    got = setuplib.eac_check()
+    assert got["state"] == "ready" and got["ready"] is False
+    assert [c["id"] for c in got["checks"]] == ["kernel", "map"]
+
+
+def test_fiordland_json_reports_a_crash_without_json(bin):
+    script(bin / "fiordland", "echo 'boom: it broke' >&2\nexit 2\n")
+    got = setuplib.eac_check()
+    assert got["state"] == "error" and got["message"] == "boom: it broke"
 
 
 def test_eac_ready_requires_every_check(bin):

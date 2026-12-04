@@ -39,7 +39,22 @@ def build_setup(backend):
     return load("SetupMain.qml", backend)
 
 
-def run_setup(argv, env=None):
+WELCOME = (
+    'a=$(notify-send -a "Fiordland Setup" -i rawaru -t 0 -A default="Open Setup" -A open="Open Setup" '
+    '"Welcome to Fiordland" "Pick your apps, kernel and gaming setup whenever you are ready.") || exec rawaru --setup\n'
+    'case "$a" in default|open) exec rawaru --setup ;; esac\n'
+)
+
+
+def notify_first(argv, env, dry):
+    import shutil
+
+    if dry or "--window" in argv or env.get("RAWARU_SETUP_WINDOW") == "1":
+        return False
+    return shutil.which("notify-send", path=env.get("PATH")) is not None
+
+
+def run_setup(argv, env=None, execvp=os.execvp):
     import setuplib
 
     env = os.environ if env is None else env
@@ -47,8 +62,12 @@ def run_setup(argv, env=None):
     if os.geteuid() == 0:
         print("Fiordland Setup runs as your normal user, not as root", file=sys.stderr)
         return 1
-    if "--autostart" in argv and not setuplib.should_autostart():
-        return 0
+    if "--autostart" in argv:
+        if not setuplib.should_autostart():
+            return 0
+        if notify_first(argv, env, dry):
+            execvp("sh", ["sh", "-c", WELCOME])
+            return 0
     app = qt_app("rawaru-setup", "Fiordland Setup")
     from setupbackend import SetupBackend
 
