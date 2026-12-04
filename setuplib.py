@@ -125,6 +125,23 @@ def reach(hosts=("fiordlandlinux.org", "archlinux.org"), secs=5):
     return hit.wait(secs)
 
 
+def online_now():
+    def ask(field):
+        try:
+            return subprocess.run(["nmcli", "-t", "-f", field, "general"], capture_output=True, text=True,
+                                  timeout=5).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            return None
+    conn = ask("CONNECTIVITY")
+    if conn is None:
+        return reach()
+    if conn in ("full", "none"):
+        return conn == "full"
+    if conn in ("unknown", ""):
+        return ask("STATE") == "connected"
+    return reach()
+
+
 def stream(cmd, on_line, env=None, timeout=3600):
     try:
         p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

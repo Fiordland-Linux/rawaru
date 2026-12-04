@@ -280,14 +280,18 @@ def reach(hosts=("fiordlandlinux.org", "archlinux.org"), secs=6):
 
 
 def online_now():
-    try:
-        state = nmcli(["-t", "-f", "CONNECTIVITY", "general"], 8).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        state = ""
-    if state == "full":
-        return True
-    if state == "none":
-        return False
+    def ask(field):
+        try:
+            return nmcli(["-t", "-f", field, "general"], 8).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            return None
+    conn = ask("CONNECTIVITY")
+    if conn is None:
+        return reach()
+    if conn in ("full", "none"):
+        return conn == "full"
+    if conn in ("unknown", ""):
+        return ask("STATE") == "connected"
     return reach()
 
 

@@ -167,7 +167,7 @@ class SetupBackend(QObject):
         self._net_busy = True
 
         def work():
-            ok = setuplib.reach()
+            ok = setuplib.online_now()
             self._net_busy = False
             self._onlineReady.emit(ok)
         threading.Thread(target=work, daemon=True).start()

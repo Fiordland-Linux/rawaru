@@ -404,3 +404,19 @@ def test_ui_degrades_when_fiordland_is_missing(tmp_path):
     empty.mkdir()
     out, _ = run_qt(tmp_path, {"PATH": str(empty), "FAKE_LOG": str(tmp_path / "x")})
     assert out["kernel_state"] == "missing" and out["eac_state"] == "missing"
+
+
+def test_setup_online_check_never_probes_hosts_when_networkmanager_answers(monkeypatch):
+    probes = []
+    monkeypatch.setattr(setuplib, "reach", lambda *a, **k: probes.append(1) or True)
+    answers = {"CONNECTIVITY": "unknown", "STATE": "connected"}
+
+    def fake(cmd, **k):
+        return subprocess.CompletedProcess(cmd, 0, answers[cmd[3]] + "\n", "")
+    monkeypatch.setattr(setuplib.subprocess, "run", fake)
+    assert setuplib.online_now() is True
+    answers["STATE"] = "disconnected"
+    assert setuplib.online_now() is False
+    answers["CONNECTIVITY"] = "full"
+    assert setuplib.online_now() is True
+    assert probes == []

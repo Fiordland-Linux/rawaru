@@ -205,11 +205,27 @@ def test_wifi_device_prefers_idle_card():
 def test_online_now_trusts_networkmanager(monkeypatch):
     calls = []
     monkeypatch.setattr(backend, "reach", lambda *a, **k: calls.append(1) or True)
-    for state, want, probed in (("full", True, 0), ("none", False, 0), ("limited", True, 1), ("", True, 1)):
+    cases = (("full", "", True, 0), ("none", "", False, 0), ("limited", "", True, 1), ("portal", "", True, 1),
+             ("unknown", "connected", True, 0), ("unknown", "disconnected", False, 0),
+             ("unknown", "connected (local only)", False, 0), ("", "connected", True, 0))
+    for conn, state, want, probed in cases:
         calls.clear()
-        monkeypatch.setattr(backend, "nmcli", lambda *a, s=state, **k: subprocess.CompletedProcess(a, 0, s + "\n", ""))
+
+        def fake(args, *a, c=conn, s=state, **k):
+            out = c if "CONNECTIVITY" in args else s
+            return subprocess.CompletedProcess(args, 0, out + "\n", "")
+        monkeypatch.setattr(backend, "nmcli", fake)
         assert backend.online_now() is want
         assert len(calls) == probed
+
+
+def test_online_now_without_nmcli_probes(monkeypatch):
+    monkeypatch.setattr(backend, "reach", lambda *a, **k: True)
+
+    def missing(*a, **k):
+        raise FileNotFoundError("nmcli")
+    monkeypatch.setattr(backend, "nmcli", missing)
+    assert backend.online_now() is True
 
 
 def test_reach_is_bounded(monkeypatch):
