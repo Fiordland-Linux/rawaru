@@ -151,6 +151,11 @@ def test_notify_first_falls_back_to_the_window():
     assert rawaru.notify_first(["--autostart"], {"PATH": "/usr/bin"}, True) is False
 
 
+def test_budgie_gets_the_window_because_it_expires_lasting_notifications():
+    import rawaru
+    assert rawaru.notify_first(["--autostart"], {"PATH": "/usr/bin", "XDG_CURRENT_DESKTOP": "Budgie:GNOME"}, False) is False
+
+
 def test_welcome_script_opens_setup_only_when_asked(tmp_path):
     import rawaru
     bin_dir = tmp_path / "bin"

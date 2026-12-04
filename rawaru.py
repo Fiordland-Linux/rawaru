@@ -51,6 +51,8 @@ def notify_first(argv, env, dry):
 
     if dry or "--window" in argv or env.get("RAWARU_SETUP_WINDOW") == "1":
         return False
+    if "budgie" in env.get("XDG_CURRENT_DESKTOP", "").lower():
+        return False
     return shutil.which("notify-send", path=env.get("PATH")) is not None
 
 

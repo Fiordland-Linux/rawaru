@@ -50,7 +50,7 @@ CREST_GREETER = ["crest-greeter"]
 ESP_MNT = "/efi"
 KERERU = "test -x /usr/bin/kereru && kereru --autostart"
 WELCOME = "rawaru --setup --autostart"
-XPROFILE_WMS = {"awesome", "qtile", "xmonad", "herbstluftwm", "fluxbox"}
+XPROFILE_WMS = {"awesome", "qtile", "xmonad", "herbstluftwm", "fluxbox", "icewm", "enlightenment"}
 MODE = {"alongside": False}
 STABLE_SERVER = "https://fiordlandlinux.org/stable/$repo/os/$arch"
 CHANNEL = {"name": "rolling", "server": STABLE_SERVER}
@@ -933,6 +933,11 @@ def desktop(cfg, user, keymap):
     elif did == "lxqt":
         write("/etc/xdg/lxqt/session.conf", "[General]\nwindow_manager=openbox\n")
         write("/etc/xdg/lxqt/lxqt.conf", "[General]\nicon_theme=breeze\n")
+    elif did == "budgie":
+        rc = from_system("/usr/share/budgie-desktop/labwc/rc.xml")
+        if "<labwc_config" in rc and "<errorCommand>" not in rc:
+            rc = re.sub(r"(<labwc_config[^>]*>)", r"\1\n\t<core>\n\t\t<errorCommand>systemd-cat -t labwc-config</errorCommand>\n\t</core>", rc, count=1)
+            home(user, ".config/budgie-desktop/labwc/rc.xml", rc)
     elif did == "xfce":
         home(user, ".local/share/fiordland/xfce-look.sh", XFCE_LOOK, 0o755)
         home(user, ".config/autostart/fiordland-xfce-look.desktop",
@@ -981,8 +986,11 @@ def desktop(cfg, user, keymap):
     elif did == "openbox":
         home(user, ".config/openbox/autostart", f"feh --no-fehbg --bg-fill {wall} &\ntint2 &\nnm-applet &\nkuaka --tray &\n{KERERU} &\n{WELCOME} &\n")
 
+    if run_cmd:
+        home(user, ".config/autostart/nm-applet.desktop", "[Desktop Entry]\nType=Application\nName=Network\nHidden=true\n")
+
     if did in XPROFILE_WMS:
-        home(user, ".xprofile", f"(sleep 3; kuaka --tray & {KERERU} & {WELCOME} &) &\n")
+        home(user, ".xprofile", f"(sleep 8; pgrep -xu \"$USER\" kuaka >/dev/null || kuaka --tray & {KERERU} & {WELCOME} &) &\n")
 
     if d["kind"] == "wm":
         env = from_system("/etc/environment")

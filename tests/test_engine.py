@@ -456,7 +456,7 @@ def test_keyring_wait_is_called_before_pacstrap():
     ("sway", ".config/sway/config"), ("labwc", ".config/labwc/autostart"), ("i3", ".config/i3/config"),
     ("bspwm", ".config/bspwm/bspwmrc"), ("openbox", ".config/openbox/autostart"),
     ("awesome", ".xprofile"), ("qtile", ".xprofile"), ("xmonad", ".xprofile"),
-    ("herbstluftwm", ".xprofile"), ("fluxbox", ".xprofile"),
+    ("herbstluftwm", ".xprofile"), ("fluxbox", ".xprofile"), ("icewm", ".xprofile"), ("enlightenment", ".xprofile"),
 ])
 def test_window_managers_without_xdg_autostart_open_the_setup_welcome(monkeypatch, wm, path):
     files = {}
@@ -471,7 +471,7 @@ def test_window_managers_without_xdg_autostart_open_the_setup_welcome(monkeypatc
     assert text.count("kuaka --tray") == 1
 
 
-@pytest.mark.parametrize("wm", ["niri", "icewm", "xfce", "plasma"])
+@pytest.mark.parametrize("wm", ["niri", "xfce", "plasma"])
 def test_sessions_with_xdg_autostart_get_no_extra_welcome(monkeypatch, wm):
     files = {}
     monkeypatch.setattr(engine, "write", lambda p, text, mode=0o644: files.__setitem__(p, text))
@@ -560,3 +560,41 @@ def test_lxqt_first_login_has_a_window_manager(monkeypatch):
 def test_watermark_scale_matches_the_kernel_default():
     src = inspect.getsource(engine.configure)
     assert "vm.watermark_scale_factor = 10\\n" in src
+
+
+@pytest.mark.parametrize("wm,shell,hidden", [("niri", "noctalia", True), ("hyprland", "crest", True), ("niri", "none", False), ("hyprland", "hyde", False)])
+def test_shells_with_network_widget_hide_nm_applet(monkeypatch, wm, shell, hidden):
+    files = {}
+    monkeypatch.setattr(engine, "write", lambda p, text, mode=0o644: files.__setitem__(p, text))
+    monkeypatch.setattr(engine, "chroot", lambda *a, **k: None)
+    monkeypatch.setattr(engine, "login_manager", lambda d, user, autologin: "greetd")
+    monkeypatch.setattr(engine, "from_system", lambda p: "")
+    monkeypatch.setattr(engine, "SERVICES", [])
+    engine.desktop({"desktop": wm, "shell": shell}, "kiri", "us")
+    entry = files.get("/home/kiri/.config/autostart/nm-applet.desktop", "")
+    assert ("Hidden=true" in entry) is hidden
+
+
+def test_budgie_labwc_errors_go_to_the_journal_not_an_overlay(monkeypatch):
+    files = {}
+    monkeypatch.setattr(engine, "write", lambda p, text, mode=0o644: files.__setitem__(p, text))
+    monkeypatch.setattr(engine, "chroot", lambda *a, **k: None)
+    monkeypatch.setattr(engine, "login_manager", lambda d, user, autologin: "lightdm")
+    monkeypatch.setattr(engine, "from_system", lambda p: '<labwc_config version="1">\n\t<desktops number="4" />\n</labwc_config>\n' if p.endswith("rc.xml") else "")
+    monkeypatch.setattr(engine, "SERVICES", [])
+    engine.desktop({"desktop": "budgie", "shell": ""}, "kiri", "us")
+    rc = files["/home/kiri/.config/budgie-desktop/labwc/rc.xml"]
+    assert rc.startswith('<labwc_config version="1">\n\t<core>\n\t\t<errorCommand>systemd-cat -t labwc-config</errorCommand>\n\t</core>\n\t<desktops')
+    import xml.etree.ElementTree as ET
+    assert ET.fromstring(rc).find("core/errorCommand").text == "systemd-cat -t labwc-config"
+
+
+def test_budgie_without_its_rc_xml_writes_nothing(monkeypatch):
+    files = {}
+    monkeypatch.setattr(engine, "write", lambda p, text, mode=0o644: files.__setitem__(p, text))
+    monkeypatch.setattr(engine, "chroot", lambda *a, **k: None)
+    monkeypatch.setattr(engine, "login_manager", lambda d, user, autologin: "lightdm")
+    monkeypatch.setattr(engine, "from_system", lambda p: "")
+    monkeypatch.setattr(engine, "SERVICES", [])
+    engine.desktop({"desktop": "budgie", "shell": ""}, "kiri", "us")
+    assert not any("budgie-desktop" in p for p in files)
