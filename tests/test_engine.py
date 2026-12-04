@@ -413,3 +413,10 @@ def test_offline_sync_db_is_dropped_so_the_first_update_fetches_a_matching_pair(
         (sync / n).write_text("x")
     engine.drop_offline_sync_db()
     assert sorted(p.name for p in sync.iterdir()) == ["core.db", "extra.db"]
+
+
+def test_offline_sync_db_is_dropped_after_the_apps_are_installed():
+    src = open(engine.__file__).read()
+    body = src[src.index("def configure("):]
+    body = body[:body.index("\ndef ", 1)]
+    assert body.index("install_apps(") < body.index("drop_offline_sync_db()")

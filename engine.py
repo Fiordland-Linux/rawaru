@@ -642,7 +642,6 @@ def configure(cfg, root, uefi):
         with open(f"{MNT}/etc/pacman.conf", "w") as f:
             f.write(pc)
     log("added [fiordland] repo" + (" and [cachyos]" if CACHY["on"] else ""))
-    drop_offline_sync_db()
     if CACHY["on"]:
         chroot("pacman-key", "--populate", "cachyos", check=False)
     set_channel()
@@ -703,6 +702,7 @@ def configure(cfg, root, uefi):
     bootloader(cfg, root, uefi)
     chroot("ldconfig", check=False)
     chroot("/usr/lib/systemd/systemd-update-done", check=False)
+    drop_offline_sync_db()
 
 
 APP_SUDOERS = "/etc/sudoers.d/99-rawaru-apps"
