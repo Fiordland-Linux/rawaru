@@ -473,3 +473,25 @@ def test_setup_online_check_never_probes_hosts_when_networkmanager_answers(monke
     answers["CONNECTIVITY"] = "full"
     assert setuplib.online_now() is True
     assert probes == []
+
+
+def test_rawaru_help_and_version_print_without_starting_qt(monkeypatch, capsys):
+    import rawaru
+    monkeypatch.setattr(rawaru, "run_setup", lambda argv: pytest.fail("setup started"))
+    monkeypatch.setattr(sys, "argv", ["rawaru", "--help"])
+    rawaru.main()
+    assert "--setup" in capsys.readouterr().out
+    monkeypatch.setattr(sys, "argv", ["rawaru", "--version"])
+    rawaru.main()
+    assert capsys.readouterr().out.strip() == setuplib.VERSION
+
+
+def test_rawaru_opens_setup_when_the_installer_is_not_installed(monkeypatch):
+    import rawaru
+    seen = []
+    monkeypatch.setattr(rawaru, "installer_present", lambda: False)
+    monkeypatch.setattr(rawaru, "run_setup", lambda argv: seen.append(argv) or 0)
+    monkeypatch.setattr(sys, "argv", ["rawaru"])
+    with pytest.raises(SystemExit) as e:
+        rawaru.main()
+    assert e.value.code == 0 and seen == [[]]

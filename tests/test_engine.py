@@ -402,3 +402,14 @@ def test_set_channel_skips_old_base(monkeypatch, tmp_path):
 def test_installed_system_keeps_fiordland_setup():
     assert "rawaru-setup" in engine.PACKAGES
     assert "rawaru" not in engine.PACKAGES
+
+
+def test_offline_sync_db_is_dropped_so_the_first_update_fetches_a_matching_pair(tmp_path, monkeypatch):
+    monkeypatch.setattr(engine, "MNT", str(tmp_path))
+    monkeypatch.setattr(engine, "DRY", False)
+    sync = tmp_path / "var/lib/pacman/sync"
+    sync.mkdir(parents=True)
+    for n in ("fiordland.db", "fiordland.db.sig", "fiordland.files", "core.db", "extra.db"):
+        (sync / n).write_text("x")
+    engine.drop_offline_sync_db()
+    assert sorted(p.name for p in sync.iterdir()) == ["core.db", "extra.db"]

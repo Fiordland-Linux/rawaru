@@ -78,9 +78,29 @@ def run_setup(argv, env=None, execvp=os.execvp):
     return app.exec()
 
 
+USAGE = """usage: rawaru [--setup] [--dry-run] [--version]
+
+  --setup     open Fiordland Setup (the default on an installed system)
+  --dry-run   go through the steps without changing anything
+  --version   print the version
+"""
+
+
+def installer_present():
+    return os.path.exists(os.path.join(HERE, "backend.py"))
+
+
 def main():
-    if "--setup" in sys.argv:
-        sys.exit(run_setup(sys.argv[1:]))
+    argv = sys.argv[1:]
+    if "-h" in argv or "--help" in argv:
+        print(USAGE, end="")
+        return
+    if "--version" in argv:
+        import setuplib
+        print(setuplib.VERSION)
+        return
+    if "--setup" in argv or not installer_present():
+        sys.exit(run_setup(argv))
     from backend import Backend
 
     dry = "--dry-run" in sys.argv or os.environ.get("RAWARU_DRY") == "1"
